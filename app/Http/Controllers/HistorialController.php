@@ -132,7 +132,7 @@ class HistorialController extends Controller
             }
 
             $baseQuery = RegistroAsistencia::where('rut', $rut)
-                                             ->whereBetween('fecha', [$fechaInicio, $fechaFin]);
+                                           ->whereBetween('fecha', [$fechaInicio, $fechaFin]);
             
             $ingresos = (clone $baseQuery)->where('tipo', 'INGRESO')->count();
             $salidas = (clone $baseQuery)->where('tipo', 'SALIDA')->count();
@@ -170,12 +170,15 @@ class HistorialController extends Controller
             $this->generarHojaResumen($spreadsheet, $empresaId);
 
             // 2. Hojas de Datos
-            if ($tipoDescarga === 'bruto') {
-                $this->generarHojaBruto($spreadsheet, $empresaId);
-            } else {
-                // 'todos' (completo) genera ambas: por trabajador Y el bruto
+            // ✅ CAMBIO: Generamos siempre primero el Bruto para que quede junto al Resumen
+            $this->generarHojaBruto($spreadsheet, $empresaId);
+
+            // ✅ NUEVO: Generamos la Hoja Optimizada inmediatamente después de la Bruta
+            $this->generarHojaOptimizada($spreadsheet, $empresaId);
+
+            // 3. Si no es solo bruto, generamos las hojas individuales después
+            if ($tipoDescarga !== 'bruto') {
                 $this->generarHojasPorTrabajador($spreadsheet, $empresaId);
-                $this->generarHojaBruto($spreadsheet, $empresaId);
             }
 
             $spreadsheet->setActiveSheetIndex(0);
@@ -211,8 +214,14 @@ class HistorialController extends Controller
             $this->generarHojaResumen($spreadsheet, $empresaId);
             
             // 2. Hojas de Datos (Completo + Bruto)
-            $this->generarHojasPorTrabajador($spreadsheet, $empresaId);
+            // ✅ CAMBIO: Generamos el Bruto inmediatamente después del resumen
             $this->generarHojaBruto($spreadsheet, $empresaId);
+
+            // ✅ NUEVO: Generamos la Hoja Optimizada inmediatamente después de la Bruta
+            $this->generarHojaOptimizada($spreadsheet, $empresaId);
+            
+            // 3. Generamos las hojas individuales al final
+            $this->generarHojasPorTrabajador($spreadsheet, $empresaId);
 
             $spreadsheet->setActiveSheetIndex(0);
             
@@ -330,6 +339,40 @@ class HistorialController extends Controller
                 t.turno', ['INGRESO', 'SALIDA', 'HORAS EXTRAS'])
             ->whereNotNull('ra.fecha') // Asegurarse de que hay registros
             ->groupBy('t.nombres', 't.apellidos', 't.rut', 'e.nombre', 'ra.fecha', 't.turno')
+            ->orderBy('t.nombres')->orderBy('ra.fecha');
+        
+        if ($empresaId) {
+            $query->where('t.empresa_id', $empresaId);
+        }
+
+        $sheet->fromArray($query->get()->map(fn($item) => (array)$item)->toArray(), NULL, 'A2');
+    }
+
+    /**
+     * ✅ NUEVA FUNCION: Genera la Hoja Optimizada (Conteo binario 1/0)
+     */
+    private function generarHojaOptimizada($spreadsheet, $empresaId = null)
+    {
+        $sheet = $spreadsheet->createSheet();
+        $sheet->setTitle('Hoja Optimizada');
+        $sheet->fromArray([['Nombres','Apellidos','RUT','Fecha','Ingreso','Salida','Horas Extras']], NULL, 'A1');
+
+        // Ajustar anchos de columna
+        foreach (['A'=>25,'B'=>25,'C'=>15,'D'=>15,'E'=>10,'F'=>10,'G'=>15] as $col => $w) { 
+            $sheet->getColumnDimension($col)->setWidth($w); 
+        }
+
+        // Consulta optimizada con lógica binaria (1 si existe, 0 si no)
+        $query = DB::table('trabajadores as t')
+            ->leftJoin('empresas as e', 't.empresa_id', '=', 'e.id') // Necesario para el filtrado aunque no se muestre
+            ->leftJoin('registro_asistencias as ra', 't.rut', '=', 'ra.rut')
+            ->selectRaw('t.nombres, t.apellidos, t.rut, ra.fecha,
+                MAX(CASE WHEN ra.tipo = ? THEN 1 ELSE 0 END) as ingreso,
+                MAX(CASE WHEN ra.tipo = ? THEN 1 ELSE 0 END) as salida,
+                MAX(CASE WHEN ra.tipo = ? THEN 1 ELSE 0 END) as horas_extras',
+                ['INGRESO', 'SALIDA', 'HORAS EXTRAS'])
+            ->whereNotNull('ra.fecha')
+            ->groupBy('t.nombres', 't.apellidos', 't.rut', 'ra.fecha')
             ->orderBy('t.nombres')->orderBy('ra.fecha');
         
         if ($empresaId) {
