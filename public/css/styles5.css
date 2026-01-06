@@ -1,0 +1,492 @@
+/* ========================================
+    VARIABLES CSS - PALETA DE COLORES Y CONFIGURACIÓN
+    ======================================== */
+:root {
+    /* Colores principales */
+    --verde-agro: #0f6e1c;
+    --verde-agro-oscuro: #0d5a19;
+    --verde-agro-claro: #e7f7e7;
+    
+    /* Colores neutros */
+    --gris-claro: #f9f9f9;
+    --gris-oscuro: #333;
+    --gris-medio: #cfcfcf;
+    --blanco: #ffffff;
+    
+    /* Color de aviso */
+    --amarillo-aviso: #ffe680;
+    --amarillo-aviso-borde: #f0d060;
+    --rojo-error: #dc3545;
+    --rojo-error-hover: #c82333;
+    
+    /* Transiciones y efectos */
+    --transicion: 0.3s ease-in-out;
+    --transicion-rapida: 0.15s ease-in-out;
+    --sombra-sutil: 0 2px 4px rgba(0, 0, 0, 0.1);
+    --sombra-elevada: 0 4px 8px rgba(0, 0, 0, 0.15);
+    --sombra-profunda: 0 8px 16px rgba(0, 0, 0, 0.2);
+    
+    /* Espaciado consistente */
+    --espaciado-xs: 5px;
+    --espaciado-sm: 10px;
+    --espaciado-md: 15px;
+    --espaciado-lg: 20px;
+    --espaciado-xl: 30px;
+    
+    /* Bordes y radios */
+    --radio-base: 8px;
+    --radio-pequeno: 4px;
+    --borde-base: 2px solid var(--verde-agro);
+}
+
+/* ========================================
+    RESET Y ESTILOS BASE
+    ======================================== */
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen,
+                 Ubuntu, Cantarell, 'Open Sans', 'Helvetica Neue', sans-serif;
+    background-color: var(--gris-claro);
+    color: var(--gris-oscuro);
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+}
+
+/* ========================================
+    HEADER - ENCABEZADO PRINCIPAL
+    ======================================== */
+header {
+    background: linear-gradient(135deg, var(--verde-agro) 0%, var(--verde-agro-oscuro) 100%);
+    color: var(--blanco);
+    padding: var(--espaciado-lg);
+    text-align: center;
+    box-shadow: var(--sombra-elevada);
+    position: relative;
+    overflow: hidden;
+}
+
+header::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0; bottom: 0;
+    background: repeating-linear-gradient(
+        45deg,
+        transparent, transparent 2px,
+        rgba(255, 255, 255, 0.03) 2px,
+        rgba(255, 255, 255, 0.03) 4px
+    );
+    pointer-events: none;
+}
+
+.page-title {
+    margin: 0;
+    font-size: 1.75rem;
+    font-weight: 600;
+    letter-spacing: -0.025em;
+    position: relative;
+    z-index: 1;
+}
+
+/* ========================================
+    MAIN - CONTENEDOR PRINCIPAL
+    ======================================== */
+main {
+    max-width: 900px;
+    margin: 0 auto;
+    padding: var(--espaciado-lg);
+}
+
+/* ========================================
+    SECCIÓN DE DESCRIPCIÓN Y SELECCIÓN
+    ======================================== */
+.description-section {
+    margin-bottom: var(--espaciado-xl);
+    animation: slideUp 0.4s ease-out;
+}
+
+.important-description {
+    background: linear-gradient(135deg, var(--amarillo-aviso) 0%, #f5d659 100%);
+    padding: var(--espaciado-lg);
+    border-radius: var(--radio-base);
+    border: 1px solid var(--amarillo-aviso-borde);
+    box-shadow: var(--sombra-sutil);
+    font-size: 1.1rem;
+    font-weight: 500;
+    color: var(--gris-oscuro);
+    text-align: center;
+    margin: 0;
+    line-height: 1.6;
+    position: relative;
+    overflow: hidden;
+}
+
+.important-description::before {
+    content: '';
+    position: absolute;
+    top: -2px; left: -100%;
+    width: 100%; height: calc(100% + 4px);
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.3), transparent);
+    animation: shimmer 3s infinite;
+}
+
+.selection-section {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--espaciado-md);
+    margin-bottom: var(--espaciado-xl);
+    animation: slideUp 0.4s ease-out;
+}
+
+.input-group-empresa {
+    display: flex;
+    align-items: center;
+    gap: var(--espaciado-sm);
+    flex-grow: 1;
+}
+
+.selection-section label {
+    font-weight: 600;
+    font-size: 1.1rem;
+    color: var(--verde-agro-oscuro);
+    white-space: nowrap;
+}
+
+#empresa-select {
+    padding: 12px 16px;
+    border: 2px solid var(--gris-medio);
+    border-radius: var(--radio-base);
+    font-size: 1rem;
+    background-color: var(--blanco);
+    min-width: 280px;
+    cursor: pointer;
+    transition: all var(--transicion);
+    flex-grow: 1;
+}
+
+#empresa-select:focus {
+    border-color: var(--verde-agro);
+    box-shadow: 0 0 0 3px rgba(15, 110, 28, 0.1);
+    outline: none;
+}
+
+/* ✅ NUEVO: Estilos para los botones de la sección de selección */
+.selection-buttons {
+    display: flex;
+    gap: var(--espaciado-sm);
+}
+
+.create-empresa-button,
+.delete-empresa-button {
+    padding: 12px 20px;
+    border-radius: var(--radio-base);
+    font-size: 0.9rem;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all var(--transicion);
+    border: none;
+    white-space: nowrap;
+}
+
+.create-empresa-button {
+    background-color: var(--verde-agro);
+    color: var(--blanco);
+}
+
+.create-empresa-button:hover {
+    background-color: var(--verde-agro-oscuro);
+    transform: translateY(-1px);
+}
+
+.delete-empresa-button {
+    background-color: var(--rojo-error);
+    color: var(--blanco);
+}
+
+.delete-empresa-button:hover {
+    background-color: var(--rojo-error-hover);
+    transform: translateY(-1px);
+}
+
+
+/* ========================================
+    SECCIÓN DE FORMULARIO
+    ======================================== */
+.form-section {
+    background: var(--blanco);
+    border-radius: var(--radio-base);
+    box-shadow: var(--sombra-elevada);
+    padding: var(--espaciado-xl);
+    position: relative;
+    overflow: hidden;
+    animation: slideUp 0.5s ease-out;
+}
+
+.form-section::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 3px;
+    background: linear-gradient(90deg, var(--verde-agro), var(--verde-agro-oscuro), var(--verde-agro));
+    background-size: 200% 100%;
+    animation: borderFlow 4s ease-in-out infinite;
+}
+
+/* ========================================
+    FIELDSETS Y ESTRUCTURA DE FILAS
+    ======================================== */
+form fieldset {
+    border: var(--borde-base);
+    border-radius: var(--radio-base);
+    margin-bottom: var(--espaciado-lg);
+    padding: var(--espaciado-lg);
+    background: rgba(15, 110, 28, 0.02);
+    transition: all var(--transicion);
+}
+
+form fieldset:hover {
+    background: rgba(15, 110, 28, 0.05);
+    transform: translateY(-1px);
+    box-shadow: var(--sombra-sutil);
+}
+
+form legend {
+    font-size: 1.3rem;
+    font-weight: 600;
+    color: var(--verde-agro);
+    padding: 0 var(--espaciado-md);
+    background: var(--blanco);
+    border-radius: var(--radio-pequeno);
+    display: flex; /* Para alinear el tooltip */
+    align-items: center;
+    gap: var(--espaciado-sm);
+}
+
+/* ✅ NUEVO: Estilos para el tooltip de ayuda */
+.tooltip-icon {
+    display: inline-block;
+    width: 20px;
+    height: 20px;
+    background-color: var(--gris-medio);
+    color: var(--blanco);
+    border-radius: 50%;
+    text-align: center;
+    font-size: 14px;
+    line-height: 20px;
+    cursor: help;
+    position: relative;
+}
+
+.tooltip-icon:hover::after {
+    content: attr(data-tooltip);
+    position: absolute;
+    bottom: 125%; /* Aparece arriba del ícono */
+    left: 50%;
+    transform: translateX(-50%);
+    background-color: var(--gris-oscuro);
+    color: var(--blanco);
+    padding: var(--espaciado-sm) var(--espaciado-md);
+    border-radius: var(--radio-pequeno);
+    font-size: 0.85rem;
+    font-weight: 400;
+    width: 280px; /* Ancho del tooltip */
+    text-align: left;
+    white-space: normal;
+    z-index: 10;
+    box-shadow: var(--sombra-elevada);
+}
+
+
+.input-row {
+    display: flex;
+    gap: var(--espaciado-lg);
+    margin-bottom: var(--espaciado-md);
+}
+
+.input-group {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+}
+
+form label {
+    display: block;
+    font-weight: 500;
+    margin-bottom: var(--espaciado-xs);
+    color: var(--verde-agro-oscuro);
+    font-size: 0.95rem;
+}
+
+form input[type="time"],
+form input[type="text"] { /* Aplicar a nuevos inputs del modal */
+    width: 100%;
+    padding: 12px 16px;
+    border: 2px solid var(--gris-medio);
+    border-radius: var(--radio-base);
+    font-size: 1rem;
+    background-color: var(--gris-claro);
+    outline: none;
+    transition: all var(--transicion);
+}
+
+form input[type="time"]:focus,
+form input[type="text"]:focus {
+    border-color: var(--verde-agro);
+    background-color: var(--blanco);
+    box-shadow: 0 0 0 3px rgba(15, 110, 28, 0.1);
+}
+
+
+/* ========================================
+    BOTONES DEL FORMULARIO
+    ======================================== */
+.button-group {
+    display: flex;
+    justify-content: center;
+    gap: var(--espaciado-md);
+    margin-top: var(--espaciado-xl);
+    flex-wrap: wrap;
+}
+
+form button[type="submit"],
+.back-button {
+    padding: 14px var(--espaciado-lg);
+    border-radius: var(--radio-base);
+    font-size: 1.1rem;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all var(--transicion);
+    box-shadow: var(--sombra-sutil);
+    min-width: 160px;
+    text-decoration: none;
+}
+
+form button[type="submit"] {
+    background: linear-gradient(135deg, var(--verde-agro) 0%, var(--verde-agro-oscuro) 100%);
+    color: var(--blanco);
+    border: none;
+    position: relative;
+    overflow: hidden;
+}
+
+form button[type="submit"]:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--sombra-profunda);
+}
+
+.back-button {
+    background: none;
+    border: 2px solid var(--verde-agro);
+    color: var(--verde-agro);
+    display: flex;
+    align-items: center;
+    gap: var(--espaciado-xs);
+    justify-content: center;
+}
+
+.back-button:hover {
+    background-color: var(--verde-agro);
+    color: var(--blanco);
+    transform: translateX(-2px);
+}
+
+.icon-house {
+    width: 1.1em;
+    height: 1.1em;
+    stroke: currentColor;
+}
+
+
+/* ========================================
+    MODAL PARA CREAR EMPRESA
+    ======================================== */
+.modal {
+    display: none;
+    position: fixed;
+    z-index: 1000;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    background-color: rgba(0,0,0,0.6);
+    backdrop-filter: blur(2px);
+    animation: fadeIn 0.3s ease-out;
+}
+
+.modal .modal-content {
+    background: var(--blanco);
+    padding: var(--espaciado-xl);
+    border-radius: var(--radio-base);
+    box-shadow: var(--sombra-profunda);
+    width: 90%;
+    max-width: 500px;
+    position: absolute;
+    top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    animation: slideIn 0.3s ease-out;
+}
+
+.modal .modal-content h2 {
+    margin-top: 0;
+    color: var(--verde-agro);
+}
+
+.modal .close {
+    position: absolute;
+    top: var(--espaciado-md);
+    right: var(--espaciado-md);
+    font-size: 1.5rem;
+    cursor: pointer;
+    color: var(--gris-oscuro);
+}
+
+/* ========================================
+    ANIMACIONES Y KEYFRAMES
+    ======================================== */
+@keyframes slideUp { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes shimmer { 0% { left: -100%; } 100% { left: 100%; } }
+@keyframes borderFlow { 0%, 100% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } }
+@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes slideIn { from { opacity: 0; transform: translate(-50%, -60%); } to { opacity: 1; transform: translate(-50%, -50%); } }
+
+/* ========================================
+    DISEÑO ADAPTABLE (RESPONSIVE)
+    ======================================== */
+@media (max-width: 768px) {
+    .page-title { font-size: 1.5rem; }
+    main { padding: var(--espaciado-md); max-width: 100%; }
+    
+    .selection-section {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .input-group-empresa {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    #empresa-select { min-width: auto; }
+    
+    .input-row { flex-direction: column; gap: 0; margin-bottom: 0; }
+    .input-group { margin-bottom: var(--espaciado-lg); }
+    
+    .button-group {
+        flex-direction: column;
+        align-items: center;
+        gap: var(--espaciado-sm);
+    }
+    
+    .button-group button, .button-group a {
+        width: 100%;
+        max-width: 300px;
+    }
+    
+    form input[type="time"] { font-size: 16px; }
+}
+

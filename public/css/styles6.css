@@ -1,0 +1,263 @@
+:root {
+    --verde-agro: #0f6e1c;
+    --borde-gris: #ddd;
+    --azul-registro: #007bff; /* Nuevo color azul para el botón de registro */
+}
+
+body {
+    margin: 0;
+    font-family: Arial, sans-serif;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 100vh;
+    background-color: #f0f0f0;
+}
+
+
+.login-container {
+    background-color: rgba(255, 255, 255, 0.95);
+    padding: 40px;
+    border-radius: 15px;
+    box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
+    text-align: center;
+    width: 95%;
+    max-width: 350px;
+    position: relative;
+    z-index: 1;
+    border: 2px solid var(--borde-gris);
+}
+
+.logo {
+    max-width: 180px;
+    margin-bottom: 20px;
+    display: block;
+    margin-left: auto;
+    margin-right: auto;
+}
+
+.login-container h1 {
+    color: var(--verde-agro);
+    margin-bottom: 30px;
+    font-size: 1.8rem;
+    font-weight: bold; /* Texto "Iniciar Sesión" en negrita */
+}
+
+.input-group {
+    margin-bottom: 20px;
+    text-align: left;
+}
+
+.input-group label {
+    display: block;
+    margin-bottom: 5px;
+    font-weight: bold;
+    color: #555;
+}
+
+.input-group input[type="text"],
+.input-group input[type="password"] {
+    width: 100%;
+    padding: 12px;
+    border: 1px solid var(--borde-gris);
+    border-radius: 8px;
+    box-sizing: border-box;
+    font-size: 1rem;
+}
+
+.login-container button[type="submit"] { /* Estilos específicos para el botón de Iniciar Sesión */
+    background-color: var(--verde-agro);
+    color: white;
+    padding: 12px 20px;
+    border: none;
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 1rem;
+    width: 100%;
+    transition: all 0.3s ease;
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+    font-weight: bold; /* Botón "Iniciar Sesión" en negrita */
+}
+
+.login-container button[type="submit"]:hover {
+    background-color: #0a5414;
+    transform: translateY(-2px);
+    box-shadow: 0 4px 6px rgba(0, 0, 0, 0.15);
+}
+
+/* Estilos para el botón de Registrar Usuario (fuera del modal) */
+#mostrar-modal {
+    background-color: transparent; /* Fondo transparente */
+    color: var(--azul-registro); /* Color azul */
+    border: 2px solid var(--azul-registro); /* Borde azul */
+    padding: 8px 16px; /* Padding más pequeño */
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 0.9rem; /* Tamaño de fuente más pequeño */
+    transition: all 0.3s ease;
+    margin-top: 15px; /* Espacio arriba del botón */
+    font-weight: normal; /*  sin negrita */
+     display: block;
+    width: auto;
+    margin-left: auto;
+    margin-right: auto;
+
+}
+
+#mostrar-modal:hover {
+    background-color: var(--azul-registro); /* Fondo azul al pasar el mouse */
+    color: white; /* Texto blanco al pasar el mouse */
+}
+
+
+.error-message {
+    color: red;
+    margin-bottom: 15px;
+    font-weight: bold;
+}
+
+/* Estilos generales del modal */
+.modal {
+    display: none;
+    position: fixed;
+    z-index: 1000;
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: 100%;
+    overflow: auto;
+    background-color: rgba(0, 0, 0, 0.4);
+}
+
+/* Contenido del modal */
+.modal-content {
+    background-color: #fefefe;
+    margin: 10% auto;
+    padding: 20px;
+    border: 1px solid #888;
+    width: 95%;  /* Ajustado para responsividad */
+    max-width: 400px; /* Un poco más ancho */
+    border-radius: 10px;
+    box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
+}
+
+/* Botón de cerrar */
+.cerrar-modal {
+    color: #aaa;
+    float: right;
+    font-size: 28px;
+    font-weight: bold;
+    cursor: pointer;
+}
+
+.cerrar-modal:hover,
+.cerrar-modal:focus {
+    color: black;
+    text-decoration: none;
+}
+
+/* Estilos para los mensajes de éxito/error */
+.success-message {
+    color: green;
+    margin-top: 10px;
+    font-weight: bold;
+}
+
+.error-message {
+    color: red;
+    margin-top: 10px;
+    font-weight: bold;
+}
+
+.modal-content .input-group {
+    text-align: left;
+    margin-bottom: 15px;
+}
+
+.modal-content label {
+    display: block;
+    margin-bottom: 5px;
+}
+
+/* Estilos para el botón dentro del modal */
+.modal-content button[type="submit"] {
+    background-color: var(--verde-agro);
+    color: white;
+    padding: 10px 18px; /* Ligeramente más pequeño que el botón principal */
+    border: none;
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 0.9rem;
+    width: 100%;
+    transition: all 0.3s ease;
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+    font-weight: bold; /*  negrita */
+
+}
+
+.modal-content button[type="submit"]:hover {
+    background-color: #0a5414;
+    transform: translateY(-2px);
+    box-shadow: 0 4px 6px rgba(0, 0, 0, 0.15);
+}
+
+/* Media Query para pantallas más pequeñas */
+@media (max-width: 480px) {
+    .login-container {
+        padding: 20px;
+        width: 75%;
+        max-width: 75%;
+    }
+
+    .logo {
+        max-width: 150px;
+        margin-bottom: 10px;
+    }
+
+    .login-container h1 {
+        font-size: 1.5rem;
+    }
+
+    .input-group {
+        margin-bottom: 15px;
+    }
+
+    .input-group input[type="text"],
+    .input-group input[type="password"] {
+        padding: 10px;
+    }
+
+    /* Ajustes para el modal en pantallas pequeñas */
+    .modal-content {
+        margin: 20% auto; /* Más margen superior en móviles */
+        width: 90%;  /*  ancho en móviles */
+        padding: 15px;
+    }
+     .modal-content button[type="submit"]{
+        font-size: 1rem;
+     }
+}
+/* Fondo Dinamico*/
+.background-image {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background-size: cover; /* O contain */
+    background-position: center;
+    background-repeat: no-repeat;
+    z-index: -1;
+}
+
+/* Clases para fondos de PC */
+.bg-pc-1 { background-image: url('images/imagen_pc.jpg'); }
+.bg-pc-2 { background-image: url('images/imagen_pc2.jpg'); }
+.bg-pc-3 { background-image: url('images/imagen_pc3.jpg'); }
+.bg-pc-4 { background-image: url('images/imagen_pc4.jpg'); }
+
+/* Clases para fondos de móviles */
+.bg-mobile-1 { background-image: url('images/imagen_celular.jpg'); }
+.bg-mobile-2 { background-image: url('images/imagen_celular2.jpg'); }
+.bg-mobile-3 { background-image: url('images/imagen_celular3.jpg'); }
+.bg-mobile-4 { background-image: url('images/imagen_celular4.jpg'); }
