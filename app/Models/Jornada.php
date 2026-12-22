@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Asistencia\EstadoJornada;
 use App\Asistencia\HorarioJornada;
+use App\Asistencia\MarcaRechazada;
 use App\Casts\Fecha;
 use App\Casts\FechaHoraChile;
 use Carbon\CarbonImmutable;
@@ -100,6 +101,14 @@ class Jornada extends Model
             $ahora->startOfMinute() <= $this->cierra_at => EstadoJornada::EnCurso,
             default => EstadoJornada::Incompleta,
         };
+    }
+
+    /** Evita asignar por error una hora de otro día: admite hasta 12 horas fuera del turno. */
+    public function exigirHoraCercana(CarbonImmutable $hora): void
+    {
+        if ($hora < $this->inicio_programado->subHours(12) || $hora > $this->cierra_at->addHours(12)) {
+            throw new MarcaRechazada('La hora no corresponde a esa jornada.');
+        }
     }
 
     public function estaVacia(): bool
