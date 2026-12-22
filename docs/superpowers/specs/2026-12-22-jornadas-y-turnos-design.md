@@ -6,7 +6,7 @@ Fecha: 2026-12-22. Estado: aprobado.
 
 Un contratista trabaja con una o más empresas (packings). En cada empresa define sus turnos y registra la asistencia de sus trabajadores con QR o RUT. El sistema debe manejar sin casos especiales los turnos que terminan al día siguiente y las horas extra que se marcan con una sola pasada.
 
-Se cumple el objetivo si todos los casos de la sección "Casos de aceptación" dan el resultado indicado, y si el historial actual se conserva.
+Se cumple el objetivo si todos los casos de la sección "Casos de aceptación" dan el resultado indicado. Decisión del 2026-12-22: se parte con una base nueva; los registros anteriores eran ficticios y no se conservan.
 
 ## Alcance
 
@@ -15,8 +15,7 @@ Incluye:
 - Modelo nuevo de turnos y jornadas, con reemplazo completo de la lógica actual.
 - Pantallas de configuración de turnos y de marcaje, funcionales en móvil y PC.
 - Adaptación de historial, tabla de asistencias, faltantes, Excel y reporte diario.
-- Conversión de los registros actuales.
-- Migraciones faltantes, tests y tres correcciones: vista de login en Linux, filas del Excel y secretos en `.env.example`.
+- Base nueva creada solo con migraciones, datos sintéticos de prueba, tests y tres correcciones: vista de login en Linux, filas del Excel y secretos en `.env.example`.
 
 No incluye (etapas siguientes, en este orden): rediseño visual completo, trabajadores e importación Excel, postulaciones, remuneraciones.
 
@@ -87,7 +86,7 @@ Las fechas con hora se guardan en UTC y se muestran en hora chilena. Es necesari
 
 **`turnos`**: `empresa_id`, `nombre`, `hora_entrada`, `hora_salida`, `extras_hasta` (opcional), `tolerancia_min`, `margen_extra_min`, `activo`. Nombre único por empresa.
 
-**`trabajadores.turno_id`**: turno habitual. La columna `turno` actual se conserva durante la transición.
+**`trabajadores.turno_id`**: turno habitual. Reemplaza a la columna de texto `turno`.
 
 **`cambios_turno`**: `trabajador_id`, `fecha`, `turno_id`. Uno por trabajador y fecha.
 
@@ -99,7 +98,7 @@ Las fechas con hora se guardan en UTC y se muestran en hora chilena. Es necesari
 
 La copia de horarios evita que editar un turno altere jornadas pasadas o en curso.
 
-**`marcas`**: evento original: `jornada_id`, `trabajador_id`, `tipo`, `marcada_at`, `origen` (qr, rut, manual, automática, importada), `usuario`. No se edita ni se borra desde la pantalla de correcciones.
+**`marcas`**: evento original: `jornada_id`, `trabajador_id`, `tipo`, `marcada_at`, `origen` (qr, rut, manual, automática), `usuario`. No se edita ni se borra desde la pantalla de correcciones.
 
 **`correcciones`**: `jornada_id`, campo, valor anterior, valor nuevo, motivo, usuario y fecha.
 
@@ -140,18 +139,12 @@ El estado visible se calcula: *en curso*, *completa*, *incompleta* (ventana cerr
 
 Los errores internos se registran en el log y muestran un mensaje general, sin detalles técnicos.
 
-## Conversión de datos actuales
+## Base nueva y datos sintéticos
 
-Comando con modo simulación, que solo informa cantidades y casos dudosos. Se puede repetir sin duplicar.
-
-1. Requiere un respaldo previo de la base.
-2. `configuracion_turnos` pasa a `turnos`. Un fin de extras `00:00:00` equivale hoy a "vacío": se convierte en "sin extras" y se informa.
-3. Las marcas se agrupan por trabajador y fecha. Una hora anterior al inicio del turno día de la empresa corresponde al día siguiente, igual que en la lógica actual.
-4. Una jornada con marcas de madrugada se asigna al turno noche. Las demás usan el turno actual del trabajador; si las horas no calzan, quedan "por revisar".
-5. Marcas sin trabajador no se convierten y se listan.
-6. Las horas extra antiguas se calculan desde la hora de la marca. Antes solo se contaban marcas, por lo que los totales pueden diferir.
-
-Las tablas antiguas quedan intactas. Volver atrás consiste en usar la versión anterior del código; las marcas hechas después del cambio no pasarían solas a las tablas antiguas.
+- Las tablas se crean desde cero con migraciones. No se convierten registros antiguos.
+- En desarrollo se usa SQLite, sin XAMPP. En producción, MySQL sobre una base vacía.
+- Un seeder genera empresas, turnos, trabajadores y jornadas ficticias con las mismas reglas del marcaje. Se niega a ejecutarse en producción.
+- Un comando crea el primer administrador, porque una base nueva no trae usuarios.
 
 ## Casos de aceptación
 
@@ -186,7 +179,3 @@ Turno día Prize: 07:00 a 16:00, sin extras.
 | 19 | Extra 16:20 | Rechaza: turno sin extras |
 
 También se prueban fin de mes, fin de año, las dos noches de cambio de hora, un turno 15:00 a 23:30 con extras hasta 01:30, cambio puntual de turno, edición de un turno con jornada en curso y dos lecturas simultáneas.
-
-## Pendiente antes de programar
-
-La base local rechazó las credenciales del `.env`, así que la estructura de `usuarios`, `empresas`, `trabajadores`, `registro_asistencias` y `configuracion_turnos` se dedujo del código. Se necesita su estructura real para escribir las migraciones faltantes. No hacen falta los datos.

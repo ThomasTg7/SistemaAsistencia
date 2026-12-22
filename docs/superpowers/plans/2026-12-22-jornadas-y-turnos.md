@@ -6,7 +6,7 @@
 
 **Architecture:** Un motor puro (`app/Asistencia`) calcula ventanas y horas extra sin tocar la base. Servicios transaccionales registran, corrigen y convierten jornadas. Controladores, Excel y correo solo llaman a esos servicios.
 
-**Tech Stack:** PHP 8.2, Laravel 12, Blade, JavaScript sin framework, MySQL en producción, SQLite en memoria para tests, PhpSpreadsheet 5, PHPUnit 11.
+**Tech Stack:** PHP 8.2, Laravel 12, Blade, JavaScript sin framework, MySQL en producción, SQLite para desarrollo y tests, PhpSpreadsheet 5, PHPUnit 11.
 
 **Spec:** `docs/superpowers/specs/2026-12-22-jornadas-y-turnos-design.md`
 
@@ -37,7 +37,7 @@
 | `app/Asistencia/{TipoMarca,OrigenMarca,EstadoJornada}.php` | Enums |
 | `app/Asistencia/{Ventana,HorarioJornada,VentanaTurno,CalculadoraExtras}.php` | Motor puro |
 | `app/Asistencia/{TurnoVigente,RegistrarMarca,ResultadoMarca,MarcaRechazada,CorregirJornada}.php` | Registro y corrección |
-| `app/Asistencia/{ReporteAsistencia,ConvertirAsistencia}.php` | Excel y conversión |
+| `app/Asistencia/ReporteAsistencia.php` | Consulta y Excel |
 | `app/Casts/FechaHoraChile.php` | UTC en base, hora chilena en código |
 | `app/Models/{Turno,Jornada,Marca,Correccion,CambioTurno}.php` | Modelos |
 | `app/Http/Controllers/{TurnoController,JornadaController}.php` | Endpoints nuevos |
@@ -130,17 +130,17 @@ $this->assertSame('2026-12-22 03:30', $h->ventana(TipoMarca::Extra)->hasta->form
 
 ### Task 3: Tablas y modelos
 
-**Requiere `database/estructura.sql`**, exportado por el usuario. Sin ese archivo, detenerse aquí y pedirlo.
+Base nueva por decisión del usuario (2026-12-22): sin XAMPP, sin datos antiguos.
 
 **Files:**
-- Create: `database/migrations/2025_01_01_000000_create_tablas_base.php`, `database/migrations/2026_12_22_000000_create_jornadas.php`, los cinco modelos, `app/Casts/FechaHoraChile.php`, `app/Asistencia/{OrigenMarca,EstadoJornada}.php`, `tests/Concerns/CreaAsistencia.php`
+- Create: `database/migrations/2026_12_22_000000_create_tablas_base.php`, `database/migrations/2026_12_22_000001_create_jornadas.php`, los cinco modelos, `app/Casts/FechaHoraChile.php`, `app/Asistencia/{OrigenMarca,EstadoJornada}.php`, `tests/Concerns/CreaAsistencia.php`
 - Modify: `app/Models/{Trabajador,Empresa}.php`
 - Test: `tests/Feature/ModeloJornadaTest.php`
 
 **Interfaces — Produces:**
 
 ```php
-enum OrigenMarca: string { case Qr='qr'; case Rut='rut'; case Manual='manual'; case Automatica='automatica'; case Importada='importada'; }
+enum OrigenMarca: string { case Qr='qr'; case Rut='rut'; case Manual='manual'; case Automatica='automatica'; }
 enum EstadoJornada: string { case EnCurso='en_curso'; case Completa='completa'; case Incompleta='incompleta'; case PorRevisar='por_revisar'; }
 
 Turno::horarioPara(string $fecha): HorarioJornada
@@ -160,8 +160,8 @@ hora(string $local): CarbonImmutable          // hora('2026-12-22 00:50') en Ame
 
 - [ ] **Step 1:** Escribir los tests: la hora chilena `2026-12-22 01:00` se guarda como `2026-12-22 04:00:00` y se lee como `01:00`; editar un turno no cambia `Jornada::horario()`; una segunda jornada con igual trabajador, fecha y turno lanza `UniqueConstraintViolationException`; `estado()` devuelve los cuatro valores (prioridad: por revisar, completa, en curso, incompleta).
 - [ ] **Step 2:** Ejecutar `php artisan test --filter=ModeloJornadaTest`. Esperado: FAIL.
-- [ ] **Step 3:** Migración base: crea `usuarios`, `empresas`, `trabajadores`, `registro_asistencias` y `configuracion_turnos` según `estructura.sql`, cada una solo si `Schema::hasTable` es falso. Su `down()` no hace nada, para no borrar datos reales.
-- [ ] **Step 4:** Migración de jornadas: crea `turnos`, `cambios_turno`, `jornadas`, `marcas` y `correcciones` con las columnas del diseño, y `trabajadores.turno_id` nullable. Las claves foráneas usan el tipo exacto de `id` que muestra `estructura.sql`. Índices: `jornadas(trabajador_id, fecha, turno_id)` único, `jornadas(empresa_id, fecha)`, `cambios_turno(trabajador_id, fecha)` único, `turnos(empresa_id, nombre)` único.
+- [ ] **Step 3:** Migración base: crea `usuarios`, `empresas`, `turnos` y `trabajadores` (con `turno_id`, sin la columna de texto `turno`).
+- [ ] **Step 4:** Migración de jornadas: crea `cambios_turno`, `jornadas`, `marcas` y `correcciones` con las columnas del diseño, más `jornadas.cierra_at` (fin de la ventana total) para filtrar por estado. Índices: `jornadas(trabajador_id, fecha, turno_id)` único, `jornadas(empresa_id, fecha)`, `cambios_turno(trabajador_id, fecha)` único, `turnos(empresa_id, nombre)` único.
 - [ ] **Step 5:** Implementar modelos, cast y trait. Ejecutar el test. Esperado: PASS. Commit `feat: tablas y modelos de jornadas`.
 
 ### Task 4: Registrar y corregir marcas
@@ -238,7 +238,7 @@ public function test_14_extra_sin_salida_crea_salida_automatica(): void
 
 **Interfaces — Produces:** `turno_id` reemplaza a `turno` en crear y editar. Rutas de administrador `trabajadores.cambios.store` (POST `/trabajadores/{trabajador}/cambios-turno`, campos `fecha` y `turno_id`) y `trabajadores.cambios.destroy` (DELETE `/trabajadores/{trabajador}/cambios-turno/{cambio}`).
 
-- [ ] **Step 1:** Escribir los tests: crear con un turno de otra empresa da 422; crear y editar guardan `turno_id`, y mantienen `turno` en `Noche` si cruza medianoche o `Día` si no; un segundo cambio para la misma fecha reemplaza al primero; un cambio en una fecha que ya tiene Ingreso da 422 con "Esa fecha ya tiene asistencia registrada."; eliminar al trabajador borra jornadas, marcas, correcciones y cambios.
+- [ ] **Step 1:** Escribir los tests: crear con un turno de otra empresa da 422; crear y editar guardan `turno_id`; el RUT se guarda normalizado; un segundo cambio para la misma fecha reemplaza al primero; un cambio en una fecha que ya tiene Ingreso da 422 con "Esa fecha ya tiene asistencia registrada."; eliminar al trabajador borra jornadas, marcas, correcciones y cambios.
 - [ ] **Step 2:** Ejecutar `php artisan test --filter=TrabajadorTurnoTest`. Esperado: FAIL.
 - [ ] **Step 3:** Implementar. El selector de turno muestra solo los turnos activos de la empresa elegida. El perfil agrega "Cambio de turno por un día".
 - [ ] **Step 4:** Ejecutar. Esperado: PASS. Commit `feat: turno habitual y cambio por fecha`.
@@ -275,28 +275,28 @@ ReporteAsistencia::excel(?int $empresaId = null): Spreadsheet
   Rutas de administrador `jornadas.update` (PUT `/jornadas/{jornada}`) y `jornadas.anular` (POST `/jornadas/{jornada}/anular`). Ambas exigen contraseña y motivo, y reemplazan editar y eliminar registros.
 
 - [ ] **Step 1:** Escribir `ReporteAsistenciaTest`: hojas `Cuenta de asistencias`, `Registro Bruto` y `Hoja Optimizada`; con 1.005 jornadas de igual fecha hay 1.005 filas y ninguna repetida; `Horas Extras` suma horas, no marcas; un trabajador sin jornadas aparece en el resumen con 0; sin jornadas, el bruto dice "No hay registros de asistencia para mostrar."; el nombre `=1+1` queda como texto.
-- [ ] **Step 2:** Escribir `HistorialTest`: detalles devuelve una fila por jornada con turno, estado y horas; calcular suma las horas extra del rango; la tabla filtra por estado; corregir con contraseña incorrecta da 401 y no cambia nada; anular conserva las marcas; "Eliminar todo" exige `ELIMINAR` y vacía jornadas, marcas, correcciones y `registro_asistencias`; el comando `app:send-scheduled-report` envía un adjunto (`Mail::fake`) y borra el temporal.
+- [ ] **Step 2:** Escribir `HistorialTest`: detalles devuelve una fila por jornada con turno, estado y horas; calcular suma las horas extra del rango; la tabla filtra por estado; corregir con contraseña incorrecta da 401 y no cambia nada; anular conserva las marcas; "Eliminar todo" exige `ELIMINAR` y vacía jornadas, marcas y correcciones; el comando `app:send-scheduled-report` envía un adjunto (`Mail::fake`) y borra el temporal.
 - [ ] **Step 3:** Ejecutar `php artisan test --filter="ReporteAsistenciaTest|HistorialTest"`. Esperado: FAIL.
 - [ ] **Step 4:** Implementar. Orden de la consulta: `fecha` descendente e `id` descendente, leída con `lazy(1000)`. El resumen mensual se agrupa en PHP, para no depender de funciones de MySQL. Los textos se escriben con `setCellValueExplicit`. El correo destino pasa a `config('mail.reporte_destino')`, variable `REPORTE_DESTINO`, con el valor actual por defecto.
 - [ ] **Step 5:** Ejecutar. Esperado: PASS. Commit `feat: reportes por jornada`.
 
-### Task 9: Conversión de datos antiguos
+### Task 9: Datos sintéticos y entorno local
 
-**Files:** Create: `app/Asistencia/ConvertirAsistencia.php`, `app/Console/Commands/ConvertirAsistenciaCommand.php`. Test: `tests/Feature/ConvertirAsistenciaTest.php`
+**Files:** Create: `database/seeders/DemoSeeder.php`, `app/Console/Commands/CrearUsuarioCommand.php`, `.env.local.example`. Modify: `database/seeders/DatabaseSeeder.php`, `.gitignore`. Test: `tests/Feature/{DemoSeederTest,CrearUsuarioTest}.php`
 
-**Interfaces — Produces:** `php artisan asistencia:convertir {--simular} {--respaldo-hecho}`. Sin `--simular` ni `--respaldo-hecho`, termina con error y pide respaldar.
+**Interfaces — Produces:** `php artisan migrate:fresh --seed --env=local`, `php artisan serve --env=local`, `php artisan usuario:crear {usuario} {nombre} {--rol=admin}`.
 
-- [ ] **Step 1:** Escribir los tests: noche del `2026-12-21` con Ingreso 17:05, Salida 00:58 y Extra 02:55 se convierte en una jornada del lunes con 2 horas; fin de extras `00:00:00` queda sin extras y se informa; una jornada antigua con extra en un turno sin extras queda por revisar, con la hora conservada y 0 horas; un trabajador hoy en Día con marcas de madrugada queda en Noche para esa fecha; Ingreso duplicado usa el primero, Salida y Extra duplicadas usan la última, y todas quedan por revisar; una marca sin trabajador, o de una empresa sin turnos, no se convierte y se cuenta; `--simular` no escribe nada; ejecutar dos veces deja las mismas filas; las tablas antiguas conservan todas sus filas.
-- [ ] **Step 2:** Ejecutar `php artisan test --filter=ConvertirAsistenciaTest`. Esperado: FAIL.
-- [ ] **Step 3:** Implementar según "Conversión de datos actuales" del diseño. Lee con `DB::table`, por trabajador, en transacciones separadas. Si ya hay jornada para ese trabajador y fecha, la omite. Asigna `trabajadores.turno_id` solo si está vacío. Informa totales de marcas leídas, convertidas, por revisar y omitidas; leídas debe ser igual a convertidas más omitidas.
-- [ ] **Step 4:** Ejecutar. Esperado: PASS. Commit `feat: conversión de asistencia antigua`.
+- [ ] **Step 1:** Escribir los tests: el seeder crea 2 empresas, 4 turnos y 40 trabajadores con RUT válido; genera jornadas en los cuatro estados, extras de 1 y 2 horas y salidas automáticas; en producción lanza excepción y no escribe; dos ejecuciones sobre bases nuevas dan los mismos datos. `usuario:crear` guarda la clave cifrada, y rechaza usuario repetido, rol inválido y clave de menos de 8 caracteres.
+- [ ] **Step 2:** Ejecutar. Esperado: FAIL.
+- [ ] **Step 3:** Implementar. El seeder marca con `RegistrarMarca`, nunca insertando jornadas a mano. `.env.local` usa SQLite, correo a log y no contiene secretos.
+- [ ] **Step 4:** Ejecutar. Esperado: PASS. Commit `feat: datos de prueba y entorno local`.
 
 ### Task 10: Limpieza y verificación final
 
 **Files:** Delete: `app/Models/{ConfiguracionTurno,RegistroAsistencia}.php` y rutas sin uso. Create: `docs/despliegue-etapa-1.md`
 
-- [ ] **Step 1:** Buscar `RegistroAsistencia`, `ConfiguracionTurno`, `obtenerFechaContable` y `normalizarTurno` en `app`, `resources`, `routes` y `public/js`. Solo pueden quedar los nombres de tablas antiguas en la conversión y en "Eliminar todo".
+- [ ] **Step 1:** Buscar `RegistroAsistencia`, `ConfiguracionTurno`, `obtenerFechaContable` y `normalizarTurno` en `app`, `resources`, `routes` y `public/js`. No debe quedar ninguno.
 - [ ] **Step 2:** Ejecutar `php artisan test` y `vendor/bin/pint --test` sobre los archivos tocados. Esperado: todo PASS.
-- [ ] **Step 3:** En una base MySQL de prueba, creada desde `estructura.sql` y nunca la real, ejecutar las migraciones y enviar dos Ingresos simultáneos del mismo RUT. Esperado: un 201, un 422 y una sola marca. SQLite no puede comprobar este bloqueo.
+- [ ] **Step 3:** Si hay un MySQL desechable disponible (nunca el de XAMPP), ejecutar las migraciones y enviar dos Ingresos simultáneos del mismo RUT. Esperado: un 201, un 422 y una sola marca. Si no lo hay, declararlo como no verificado.
 - [ ] **Step 4:** Recorrer en navegador, a 375 px y 1280 px: crear empresa y turno, crear trabajador, marcar, corregir y descargar Excel.
-- [ ] **Step 5:** Escribir la guía de despliegue: respaldar la base; `php artisan migrate:status`, porque las tablas pudieron crearse sin migraciones; `migrate`; `asistencia:convertir --simular`; revisar los casos dudosos; `asistencia:convertir --respaldo-hecho`; `optimize:clear`; y cómo volver atrás. Commit `docs: despliegue etapa 1`.
+- [ ] **Step 5:** Escribir la guía de despliegue: base MySQL nueva y vacía, `migrate`, `usuario:crear`, `optimize:clear` y cómo volver atrás a la base anterior. Commit `docs: despliegue etapa 1`.
