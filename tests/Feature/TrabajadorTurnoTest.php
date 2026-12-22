@@ -1,0 +1,160 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Asistencia\CorregirJornada;
+use App\Asistencia\OrigenMarca;
+use App\Asistencia\RegistrarMarca;
+use App\Asistencia\TipoMarca;
+use App\Models\CambioTurno;
+use App\Models\Trabajador;
+use App\Models\Turno;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
+use Tests\Concerns\CreaAsistencia;
+use Tests\TestCase;
+
+class TrabajadorTurnoTest extends TestCase
+{
+    use CreaAsistencia, RefreshDatabase;
+
+    private Turno $noche;
+
+    private Turno $dia;
+
+    private string $publico;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        // Los QR de prueba no deben quedar en public/ del proyecto.
+        $this->publico = sys_get_temp_dir().'/asistencia-'.uniqid();
+        File::makeDirectory($this->publico);
+        $this->app->usePublicPath($this->publico);
+
+        $empresa = $this->crearEmpresa();
+        $this->noche = $this->crearTurnoNoche($empresa);
+        $this->dia = $this->crearTurnoDia($empresa);
+        $this->actingAs($this->crearUsuario());
+    }
+
+    protected function tearDown(): void
+    {
+        File::deleteDirectory($this->publico);
+        parent::tearDown();
+    }
+
+    private function datos(array $cambios = []): array
+    {
+        return array_merge([
+            'empresa_id' => $this->noche->empresa_id, 'turno_id' => $this->noche->id,
+            'nombres' => 'Luis', 'apellidos' => 'Rojas', 'rut' => '12.345.678-5', 'fecha_ingreso' => '2026-12-01',
+        ], $cambios);
+    }
+
+    public function test_crea_con_turno_y_rut_normalizado(): void
+    {
+        $this->postJson('/trabajadores', $this->datos())->assertCreated();
+
+        $luis = Trabajador::sole();
+        $this->assertSame([$this->noche->id, '12345678-5'], [$luis->turno_id, $luis->rut]);
+        $this->assertFileExists($this->publico.'/qrcodes/12345678-5.png');
+        $this->postJson('/trabajadores', $this->datos(['rut' => '12345678-5']))->assertUnprocessable()
+            ->assertJsonPath('errors.rut.0', 'El valor de RUT ya está registrado.');
+    }
+
+    public function test_rechaza_rut_con_formato_invalido(): void
+    {
+        $this->postJson('/trabajadores', $this->datos(['rut' => '../x']))->assertUnprocessable()
+            ->assertJsonPath('errors.rut.0', 'Escribe el RUT como 12345678-5.');
+    }
+
+    public function test_rechaza_turno_de_otra_empresa_o_desactivado(): void
+    {
+        $ajeno = $this->crearTurnoDia($this->crearEmpresa('Otra'));
+        $this->postJson('/trabajadores', $this->datos(['turno_id' => $ajeno->id]))->assertUnprocessable()->assertJsonValidationErrors('turno_id');
+
+        $this->noche->update(['activo' => false]);
+        $this->postJson('/trabajadores', $this->datos())->assertUnprocessable()->assertJsonValidationErrors('turno_id');
+        $this->assertSame(0, Trabajador::count());
+    }
+
+    public function test_editar_cambia_el_turno_habitual(): void
+    {
+        $ana = $this->crearTrabajador($this->noche);
+        $this->putJson('/trabajadores/update', $this->datos(['id' => $ana->id, 'turno_id' => $this->dia->id]))->assertOk();
+
+        $this->assertSame($this->dia->id, $ana->fresh()->turno_id);
+    }
+
+    public function test_cambio_de_turno_por_un_dia(): void
+    {
+        $ana = $this->crearTrabajador($this->noche);
+        $url = "/trabajadores/{$ana->id}/cambios-turno";
+
+        $this->postJson($url, ['fecha' => '2026-12-22', 'turno_id' => $this->noche->id])->assertCreated();
+        $this->postJson($url, ['fecha' => '2026-12-22', 'turno_id' => $this->dia->id])->assertCreated();
+        $cambio = CambioTurno::sole();
+        $this->assertSame($this->dia->id, $cambio->turno_id);
+
+        $this->getJson("/trabajadores/{$ana->id}")->assertOk()
+            ->assertJsonPath('turno_id', $this->noche->id)
+            ->assertJsonPath('cambios_turno.0.fecha', '2026-12-22')
+            ->assertJsonPath('cambios_turno.0.turno', 'Día');
+
+        $this->deleteJson("$url/{$cambio->id}")->assertOk();
+        $this->assertSame(0, CambioTurno::count());
+    }
+
+    public function test_no_borra_el_cambio_de_otra_persona(): void
+    {
+        $ana = $this->crearTrabajador($this->noche);
+        $luis = $this->crearTrabajador($this->noche, '11111111-1');
+        $cambio = CambioTurno::create(['trabajador_id' => $ana->id, 'turno_id' => $this->dia->id, 'fecha' => '2026-12-22']);
+
+        $this->deleteJson("/trabajadores/{$luis->id}/cambios-turno/{$cambio->id}")->assertNotFound();
+        $this->assertSame(1, CambioTurno::count());
+    }
+
+    public function test_no_cambia_el_turno_de_un_dia_con_asistencia(): void
+    {
+        $ana = $this->crearTrabajador($this->noche);
+        app(RegistrarMarca::class)->registrar($ana->rut, TipoMarca::Ingreso, $this->hora('2026-12-21 17:00'), OrigenMarca::Qr);
+
+        $this->postJson("/trabajadores/{$ana->id}/cambios-turno", ['fecha' => '2026-12-21', 'turno_id' => $this->dia->id])
+            ->assertUnprocessable()->assertJsonPath('message', 'Esa fecha ya tiene asistencia registrada.');
+    }
+
+    public function test_coordinador_no_cambia_turnos(): void
+    {
+        $ana = $this->crearTrabajador($this->noche);
+        $this->actingAs($this->crearUsuario('coordinador'));
+
+        $this->postJson("/trabajadores/{$ana->id}/cambios-turno", ['fecha' => '2026-12-22', 'turno_id' => $this->dia->id])->assertForbidden();
+        $this->get('/trabajadores')->assertOk();
+    }
+
+    public function test_eliminar_borra_toda_su_asistencia(): void
+    {
+        $ana = $this->crearTrabajador($this->noche);
+        $jornada = app(RegistrarMarca::class)->registrar($ana->rut, TipoMarca::Ingreso, $this->hora('2026-12-21 17:00'), OrigenMarca::Qr)->jornada;
+        app(CorregirJornada::class)->corregir($jornada, $this->hora('2026-12-21 17:10'), null, null, 'Prueba', 'admin');
+        CambioTurno::create(['trabajador_id' => $ana->id, 'turno_id' => $this->dia->id, 'fecha' => '2026-12-22']);
+
+        $this->deleteJson('/trabajadores/destroy', ['id' => $ana->id, 'clave' => 'ELIMINAR'])->assertOk();
+
+        foreach (['trabajadores', 'jornadas', 'marcas', 'correcciones', 'cambios_turno'] as $tabla) {
+            $this->assertSame(0, DB::table($tabla)->count(), $tabla);
+        }
+    }
+
+    public function test_la_pantalla_muestra_el_turno_y_solo_los_activos_para_elegir(): void
+    {
+        $this->crearTrabajador($this->noche);
+        $this->dia->update(['activo' => false]);
+
+        $this->get('/trabajadores')->assertOk()->assertSee('<strong>Turno:</strong> Noche', false)
+            ->assertDontSee('>Día</option>', false);
+    }
+}

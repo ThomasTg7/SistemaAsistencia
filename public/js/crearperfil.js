@@ -14,6 +14,7 @@ document.addEventListener('DOMContentLoaded', function() {
     createButton.addEventListener('click', function() {
         createModal.style.display = 'block';
         createForm.reset();
+        filtrarTurnos(document.getElementById('turnoInput'));
     });
 
     // Cerrar modal con X

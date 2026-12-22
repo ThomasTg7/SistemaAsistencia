@@ -58,7 +58,7 @@
                 <h2>{{ $trabajador->nombres }} {{ $trabajador->apellidos }}</h2>
                 <p><strong>Empresa:</strong> {{ $trabajador->empresa->nombre ?? 'No asignada' }}</p>
                 <p><strong>RUT:</strong> {{ $trabajador->rut }}</p>
-                <p><strong>Turno:</strong> {{ ucfirst($trabajador->turno) }}</p>
+                <p><strong>Turno:</strong> {{ $trabajador->turnoHabitual?->nombre ?? 'Sin asignar' }}</p>
 
 
                 <div class="botones-contenedor">
@@ -125,9 +125,11 @@
                             </div>
                             <div class="form-group">
                                 <label for="trabajadorTurno">Turno:</label>
-                                <select name="turno" id="trabajadorTurno" required {{ auth()->user()->isAdmin() ? '' : 'disabled' }}>
-                                    <option value="Día">Día</option>
-                                    <option value="Noche">Noche</option>
+                                <select name="turno_id" id="trabajadorTurno" data-empresa="trabajadorEmpresa" required {{ auth()->user()->isAdmin() ? '' : 'disabled' }}>
+                                    <option value="">-- Seleccione un turno --</option>
+                                    @foreach($turnos as $turno)
+                                        <option value="{{ $turno->id }}" data-empresa-id="{{ $turno->empresa_id }}">{{ $turno->nombre }}</option>
+                                    @endforeach
                                 </select>
                             </div>
                         </div>
@@ -190,6 +192,21 @@
                                     <option value="ISAPRE">ISAPRE</option>
                                 </select>
                             </div>
+                            <div class="form-group">
+                                <label>Cambio de turno por un día:</label>
+                                <ul id="cambios-turno"></ul>
+                                @if(auth()->user()->isAdmin())
+                                    <input type="date" id="cambioFecha" aria-label="Fecha del cambio">
+                                    <select id="cambioTurno" data-empresa="trabajadorEmpresa" aria-label="Turno para ese día">
+                                        <option value="">-- Seleccione un turno --</option>
+                                        @foreach($turnos as $turno)
+                                            <option value="{{ $turno->id }}" data-empresa-id="{{ $turno->empresa_id }}">{{ $turno->nombre }}</option>
+                                        @endforeach
+                                    </select>
+                                    <button type="button" class="modal-button" id="btn-guardar-cambio">Guardar cambio de turno</button>
+                                    <p id="cambio-mensaje" role="status"></p>
+                                @endif
+                            </div>
                             <p>QR:</p>
                             <img id="trabajadorQR" class="qr-image" src="" alt="Código QR">
                         </div>
@@ -247,9 +264,11 @@
                                 </div>
                                 <div class="form-group">
                                     <label for="turnoInput">Turno:</label>
-                                    <select name="turno" id="turnoInput" required>
-                                        <option value="Día">Día</option>
-                                        <option value="Noche">Noche</option>
+                                    <select name="turno_id" id="turnoInput" data-empresa="empresaInput" required>
+                                        <option value="">-- Seleccione un turno --</option>
+                                        @foreach($turnos as $turno)
+                                            <option value="{{ $turno->id }}" data-empresa-id="{{ $turno->empresa_id }}">{{ $turno->nombre }}</option>
+                                        @endforeach
                                     </select>
                                 </div>
                             </div>
@@ -282,7 +301,7 @@
                                         <option value="Consorcio">Consorcio</option>
                                         <option value="MACH">MACH</option>
                                         <option value="Mercado Pago">Mercado Pago</option>
-                                        <option value."Tenpo">Tenpo</option>
+                                        <option value="Tenpo">Tenpo</option>
                                         <option value="Otro">Otro</option>
                                     </select>
                                     <input type="text" name="banco_otro" class="banco-otro-input" placeholder="Especifique el banco">
@@ -350,6 +369,7 @@
 
 
 {{-- ✅ SCRIPT COMÚN PARA TODOS --}}
+<script src="{{ asset('js/selector_turno.js') }}"></script>
 <script src="{{ asset('js/editarver.js') }}"></script>
 <script src="{{ asset('js/banco_otro_handler.js') }}"></script>
 <script src="{{ asset('js/descargar_qr.js') }}"></script>

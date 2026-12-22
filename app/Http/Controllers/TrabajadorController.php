@@ -4,7 +4,10 @@ namespace App\Http\Controllers;
 
 use App\Models\Trabajador;
 use App\Models\Empresa;
-use App\Models\RegistroAsistencia; // Asegúrate de importar el modelo RegistroAsistencia
+use App\Models\CambioTurno;
+use App\Models\Turno;
+use App\Support\Rut;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Validator;
@@ -16,7 +19,7 @@ use Endroid\QrCode\Writer\PngWriter;
 use Endroid\QrCode\Encoding\Encoding;
 use Endroid\QrCode\ErrorCorrectionLevel;
 use Endroid\QrCode\RoundBlockSizeMode;
-use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 
 class TrabajadorController extends Controller
 {
@@ -25,7 +28,7 @@ class TrabajadorController extends Controller
      */
     public function index(Request $request)
     {
-        $query = Trabajador::with('empresa');
+        $query = Trabajador::with(['empresa', 'turnoHabitual']);
 
         if ($request->filled('buscar_rut')) {
             $query->where('rut', 'LIKE', '%' . $request->buscar_rut . '%');
@@ -62,6 +65,7 @@ class TrabajadorController extends Controller
             'empresas' => $empresas_para_filtro, // Usada en el filtro de búsqueda
             'empresas_activas' => $empresas_activas, // Usada en el modal de CREAR
             'empresas_todas' => $empresas_todas, // Usada en el modal de EDITAR
+            'turnos' => Turno::where('activo', true)->orderBy('hora_entrada')->get(),
             'filtros' => [
                 'buscar_rut' => $request->buscar_rut,
                 'empresa_id' => $request->empresa_id
@@ -74,13 +78,15 @@ class TrabajadorController extends Controller
      */
     public function store(Request $request)
     {
+        $request->merge(['rut' => Rut::normalizar((string) $request->input('rut'))]);
+
         $validator = Validator::make($request->all(), [
             'empresa_id' => 'required|exists:empresas,id,is_active,1',
             'nombres' => 'required|string|max:255',
             'apellidos' => 'required|string|max:255',
-            'rut' => 'required|string|max:10|unique:trabajadores,rut',
+            'rut' => ['required', 'regex:/^\d{7,8}-[\dK]$/', 'unique:trabajadores,rut'],
             'fecha_ingreso' => 'required|date',
-            'turno' => 'required|in:Día,Noche',
+            'turno_id' => $this->reglaTurno($request->input('empresa_id')),
             'banco' => 'nullable|string|max:100',
             'banco_otro' => 'nullable|string|max:100',
             'tipo_cuenta' => 'nullable|string|max:50',
@@ -89,7 +95,7 @@ class TrabajadorController extends Controller
             'domicilio' => 'nullable|string|max:255',
             'afp' => 'nullable|string|max:100',
             'sistema_salud' => 'nullable|in:FONASA,ISAPRE',
-        ]);
+        ], ['rut.regex' => 'Escribe el RUT como 12345678-5.']);
 
         if ($validator->fails()) {
             if ($request->expectsJson()) {
@@ -132,7 +138,7 @@ class TrabajadorController extends Controller
                 'apellidos' => $request->apellidos,
                 'rut' => $request->rut,
                 'fecha_ingreso' => $request->fecha_ingreso,
-                'turno' => $request->turno,
+                'turno_id' => $request->turno_id,
                 'qr_code' => 'qrcodes/' . $qrFileName,
                 'banco' => $nombreBancoFinal,
                 'tipo_cuenta' => $request->tipo_cuenta,
@@ -172,7 +178,7 @@ class TrabajadorController extends Controller
             'nombres' => 'required|string|max:255',
             'apellidos' => 'required|string|max:255',
             'fecha_ingreso' => 'required|date',
-            'turno' => 'required|in:Día,Noche',
+            'turno_id' => $this->reglaTurno($request->input('empresa_id')),
             'banco' => 'nullable|string|max:100',
             'banco_otro' => 'nullable|string|max:100',
             'tipo_cuenta' => 'nullable|string|max:50',
@@ -204,7 +210,7 @@ class TrabajadorController extends Controller
                 'nombres' => $request->nombres,
                 'apellidos' => $request->apellidos,
                 'fecha_ingreso' => $request->fecha_ingreso,
-                'turno' => $request->turno,
+                'turno_id' => $request->turno_id,
                 'banco' => $nombreBancoFinal,
                 'tipo_cuenta' => $request->tipo_cuenta,
                 'numero_cuenta' => $request->numero_cuenta,
@@ -238,7 +244,13 @@ class TrabajadorController extends Controller
     {
         try {
             $trabajador = Trabajador::findOrFail($id);
-            return response()->json($trabajador);
+            $cambios = $trabajador->cambiosTurno()->with('turno')->orderByDesc('fecha')->limit(10)->get();
+
+            return response()->json($trabajador->toArray() + [
+                'cambios_turno' => $cambios->map(fn (CambioTurno $c) => [
+                    'id' => $c->id, 'fecha' => $c->fecha->toDateString(), 'turno' => $c->turno->nombre,
+                ]),
+            ]);
         } catch (\Exception $e) {
             return response()->json(['success' => false, 'message' => 'Trabajador no encontrado'], 404);
         }
@@ -277,11 +289,7 @@ class TrabajadorController extends Controller
                 }
             }
 
-            // 2. Eliminar TODOS los registros de asistencia asociados al RUT
-            RegistroAsistencia::where('rut', $rutTrabajador)->delete();
-            Log::info("Registros de asistencia eliminados para el RUT: {$rutTrabajador}");
-
-            // 3. Eliminar al trabajador
+            // 2. Eliminar al trabajador; la base borra en cascada jornadas, marcas y cambios de turno
             $trabajador->delete();
             Log::warning("Trabajador {$rutTrabajador} eliminado por el usuario: " . auth()->user()->usuario);
 
@@ -295,5 +303,35 @@ class TrabajadorController extends Controller
             return response()->json(['success' => false, 'message' => 'Error al eliminar el trabajador y sus registros: ' . $e->getMessage()], 500);
         }
         // ✅ FIN DE CAMBIOS
+    }
+
+    /** Asigna otro turno solo para una fecha. Repetir la fecha reemplaza el cambio. */
+    public function guardarCambioTurno(Request $request, Trabajador $trabajador): JsonResponse
+    {
+        $datos = $request->validate([
+            'fecha' => 'required|date_format:Y-m-d',
+            'turno_id' => $this->reglaTurno($trabajador->empresa_id),
+        ]);
+
+        if ($trabajador->jornadas()->where('fecha', $datos['fecha'])->whereNotNull('ingreso_at')->exists()) {
+            return response()->json(['message' => 'Esa fecha ya tiene asistencia registrada.'], 422);
+        }
+
+        $trabajador->cambiosTurno()->updateOrCreate(['fecha' => $datos['fecha']], ['turno_id' => $datos['turno_id']]);
+
+        return response()->json(['message' => 'Cambio de turno guardado.'], 201);
+    }
+
+    public function eliminarCambioTurno(Trabajador $trabajador, int $cambio): JsonResponse
+    {
+        $trabajador->cambiosTurno()->findOrFail($cambio)->delete();
+
+        return response()->json(['message' => 'Cambio de turno eliminado.']);
+    }
+
+    /** El turno debe estar activo y ser de la empresa del trabajador. */
+    private function reglaTurno(mixed $empresaId): array
+    {
+        return ['required', 'integer', Rule::exists('turnos', 'id')->where('empresa_id', $empresaId)->where('activo', true)];
     }
 }

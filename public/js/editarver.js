@@ -51,7 +51,9 @@ document.addEventListener('DOMContentLoaded', function() {
             document.getElementById('trabajadorApellidos').value = data.apellidos;
             document.getElementById('trabajadorRut').value = data.rut;
             document.getElementById('trabajadorFechaIngreso').value = data.fecha_ingreso;
-            document.getElementById('trabajadorTurno').value = data.turno;
+            document.querySelectorAll('#modal select[data-empresa]').forEach(filtrarTurnos);
+            document.getElementById('trabajadorTurno').value = data.turno_id || '';
+            mostrarCambiosTurno(data);
             document.getElementById('trabajadorQR').src = data.qr_code;
             document.getElementById('trabajadorNumeroContacto').value = data.numero_contacto || '';
             document.getElementById('trabajadorDomicilio').value = data.domicilio || '';
@@ -104,6 +106,51 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     }
 
+    // Cambios de turno por un día
+    const listaCambios = document.getElementById('cambios-turno');
+    const botonCambio = document.getElementById('btn-guardar-cambio');
+
+    function mostrarCambiosTurno(data) {
+        listaCambios.replaceChildren(...data.cambios_turno.map(cambio => {
+            const fila = document.createElement('li');
+            fila.textContent = `${cambio.fecha.split('-').reverse().join('/')}: ${cambio.turno} `;
+            if (botonCambio) {
+                const quitar = document.createElement('button');
+                quitar.type = 'button';
+                quitar.textContent = 'Quitar';
+                quitar.addEventListener('click', () => enviarCambio(data.id, `/${cambio.id}`, 'DELETE'));
+                fila.append(quitar);
+            }
+            return fila;
+        }));
+    }
+
+    async function enviarCambio(id, sufijo, metodo, cuerpo = {}) {
+        const mensaje = document.getElementById('cambio-mensaje');
+        try {
+            const respuesta = await fetch(`/trabajadores/${id}/cambios-turno${sufijo}`, {
+                method: metodo,
+                headers: { 'X-CSRF-TOKEN': csrfToken, 'Accept': 'application/json', 'Content-Type': 'application/json' },
+                body: JSON.stringify(cuerpo)
+            });
+            const datos = await respuesta.json();
+            mensaje.textContent = datos.errors ? Object.values(datos.errors).flat().join(' ') : datos.message;
+            if (respuesta.ok) {
+                const actual = await fetch(`/trabajadores/${id}`, { headers: { 'Accept': 'application/json' } });
+                mostrarCambiosTurno(await actual.json());
+            }
+        } catch (error) {
+            mensaje.textContent = 'No se guardó: sin conexión con el servidor.';
+        }
+    }
+
+    if (botonCambio) {
+        botonCambio.addEventListener('click', () => enviarCambio(document.getElementById('trabajadorId').value, '', 'POST', {
+            fecha: document.getElementById('cambioFecha').value,
+            turno_id: document.getElementById('cambioTurno').value
+        }));
+    }
+
     // Enviar formulario de edición (solo si no está en modo readonly)
     editForm.addEventListener('submit', function(e) {
         e.preventDefault();
@@ -136,7 +183,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 let errorMessages = Object.values(error.errors).flat().join('\n');
                 alert('Errores de validación:\n' + errorMessages);
             } else {
-                alert('Error al actualizar el trabajador');
+                alert(error.message || 'Error al actualizar el trabajador');
             }
         });
     });

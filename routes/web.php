@@ -73,6 +73,8 @@ Route::middleware(['auth', 'role:admin'])->group(function () {
     // ✅ Trabajadores: actualizar y eliminar (solo admin)
     Route::put('/trabajadores/update', [TrabajadorController::class, 'update'])->name('trabajadores.update');
     Route::delete('/trabajadores/destroy', [TrabajadorController::class, 'destroy'])->name('trabajadores.destroy');
+    Route::post('/trabajadores/{trabajador}/cambios-turno', [TrabajadorController::class, 'guardarCambioTurno'])->name('trabajadores.cambios.store');
+    Route::delete('/trabajadores/{trabajador}/cambios-turno/{cambio}', [TrabajadorController::class, 'eliminarCambioTurno'])->name('trabajadores.cambios.destroy');
 
     // ✅ Asistencia extraordinaria (solo admin)
     Route::post('/asistencia/registrar-extraordinario', [AsistenciaController::class, 'registrarExtraordinario'])->name('asistencia.registrar.extraordinario');
