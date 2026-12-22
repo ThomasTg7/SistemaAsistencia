@@ -40,8 +40,8 @@ class SendScheduledReport extends Command
     {
         Log::info('Ejecutando comando app:send-scheduled-report...');
 
-        // ✅ CAMBIO: Correo hardcodeado
-        $recipientEmail = "tu_correo_especifico@ejemplo.com"; // <-- ¡¡CAMBIA ESTE CORREO!!
+        // ✅ CORREO ACTUALIZADO
+        $recipientEmail = "reportes@agroplusrm.cl"; // Correo correcto
 
         if (empty($recipientEmail) || !filter_var($recipientEmail, FILTER_VALIDATE_EMAIL)) {
              Log::error('El correo electrónico especificado en SendScheduledReport.php no es válido.');
@@ -70,16 +70,32 @@ class SendScheduledReport extends Command
             // Usar un nombre de archivo más descriptivo para el correo diario
             $emailFileName = "Reporte_Asistencia_Completo_{$fecha}.xlsx";
             $tempFileName = "temp_reporte_completo_" . date('Y-m-d_H-i-s') . ".xlsx"; // Nombre único para archivo temporal
-            $tempFilePath = storage_path('app/temp/' . $tempFileName); // Guardar en storage/app/temp
+            $tempDirectory = storage_path('app/temp'); // Ruta al directorio
+            $tempFilePath = $tempDirectory . '/' . $tempFileName; // Ruta completa al archivo
 
-            // Asegurarse de que el directorio temporal exista
-            if (!Storage::exists('temp')) {
-                Storage::makeDirectory('temp');
+            // Asegurarse de que el directorio temporal exista CON LOS PERMISOS CORRECTOS
+            if (!file_exists($tempDirectory)) {
+                // Intentar crear el directorio recursivamente con permisos 0775
+                if (!mkdir($tempDirectory, 0775, true)) {
+                    $errorMsg = "No se pudo crear el directorio temporal: {$tempDirectory}";
+                    Log::error($errorMsg);
+                    $this->error($errorMsg);
+                    return Command::FAILURE;
+                }
+                Log::info("Directorio temporal creado en: {$tempDirectory}");
+                $this->info("Directorio temporal creado.");
+            } elseif (!is_dir($tempDirectory) || !is_writable($tempDirectory)) {
+                // Si existe pero no es directorio o no se puede escribir
+                 $errorMsg = "El directorio temporal {$tempDirectory} existe pero no se puede escribir en él. Verifica los permisos (deben ser 775).";
+                 Log::error($errorMsg);
+                 $this->error($errorMsg);
+                 return Command::FAILURE;
             }
+
 
             // Guardar el archivo Excel temporalmente
             $writer = new Xlsx($spreadsheet);
-            $writer->save($tempFilePath);
+            $writer->save($tempFilePath); // <-- Aquí ocurría el error si 'temp' no existía o no tenía permisos
             Log::info("Archivo Excel temporal generado en: {$tempFilePath}");
             $this->info("Archivo Excel temporal generado.");
 
@@ -90,9 +106,13 @@ class SendScheduledReport extends Command
             $this->info("Correo enviado exitosamente.");
 
             // Eliminar el archivo temporal
-            Storage::delete('temp/' . $tempFileName);
-            Log::info("Archivo Excel temporal eliminado.");
-            $this->info("Archivo Excel temporal eliminado.");
+            // Storage::delete('temp/' . $tempFileName); // Usar unlink para archivos fuera de los discos configurados
+            if (file_exists($tempFilePath)) {
+                 unlink($tempFilePath);
+                 Log::info("Archivo Excel temporal eliminado.");
+                 $this->info("Archivo Excel temporal eliminado.");
+            }
+
 
             return Command::SUCCESS;
 
@@ -101,8 +121,8 @@ class SendScheduledReport extends Command
             $this->error("Error: " . $e->getMessage());
 
             // Intentar eliminar el archivo temporal si existe y ocurrió un error
-            if (isset($tempFilePath) && Storage::exists('temp/' . $tempFileName)) {
-                 Storage::delete('temp/' . $tempFileName);
+            if (isset($tempFilePath) && file_exists($tempFilePath)) {
+                 unlink($tempFilePath);
                  Log::info("Archivo Excel temporal eliminado después de error.");
             }
 
@@ -111,7 +131,7 @@ class SendScheduledReport extends Command
     }
 
     // ===================================================================
-    // MÉTODOS PRIVADOS PARA GENERAR EXCEL (Sin cambios respecto a la versión anterior)
+    // MÉTODOS PRIVADOS PARA GENERAR EXCEL (Sin cambios)
     // ===================================================================
 
     private function generarHojaResumen($spreadsheet, $empresaId = null)
@@ -150,7 +170,7 @@ class SendScheduledReport extends Command
              if ($item->mes) {
                  // Usar Carbon para obtener el nombre del mes en español
                  $item->mes = Carbon::create()->month($item->mes)->locale('es')->monthName;
-             } else if ($item->anio === null && $item->mes === null && $item->Ingresos == 0 && $item->Salidas == 0 && $item->HorasExtras == 0) {
+             } else if ($item->anio === null && $item->mes === null && ($item->Ingresos ?? 0) == 0 && ($item->Salidas ?? 0) == 0 && ($item->HorasExtras ?? 0) == 0) {
                  // Si no hay año, mes ni registros, mostrar año/mes como N/A
                   $item->anio = 'N/A';
                   $item->mes = 'N/A';
@@ -197,7 +217,14 @@ class SendScheduledReport extends Command
             $query->where('t.empresa_id', $empresaId);
         }
 
-        $datos = $query->get()->map(fn($item) => (array)$item)->toArray();
+        $datos = $query->get()->map(function($item) {
+             // Formatear fecha y horas si existen
+             $item->fecha = $item->fecha ? Carbon::parse($item->fecha)->format('d/m/Y') : 'S/R';
+             $item->ingreso = $item->ingreso ? Carbon::parse($item->ingreso)->format('H:i:s') : 'S/R';
+             $item->salida = $item->salida ? Carbon::parse($item->salida)->format('H:i:s') : 'S/R';
+             $item->horas_extras = $item->horas_extras ? Carbon::parse($item->horas_extras)->format('H:i:s') : 'S/R';
+             return (array)$item;
+         })->toArray();
         if (!empty($datos)) {
              $sheet->fromArray($datos, NULL, 'A2');
         } else {

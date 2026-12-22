@@ -12,7 +12,7 @@ use Carbon\Carbon;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Log; // Importar Log
+use Illuminate\Support\Facades\Log;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 
 class HistorialController extends Controller
@@ -23,18 +23,17 @@ class HistorialController extends Controller
     public function index()
     {
         try {
-            // ✅ CAMBIO: Usamos la misma lógica del filtro de trabajadores
-            // 1. Para el filtro (Activas + Inactivas con trabajadores)
+            // Filtro: Empresas activas o inactivas que tengan trabajadores asociados
             $empresas = Empresa::where(function ($query) {
-                                    $query->where('is_active', 1)
-                                          ->orWhere(function ($subQuery) {
-                                              $subQuery->where('is_active', 0)
-                                                       ->has('trabajadores');
-                                          });
-                                })
-                                ->orderBy('nombre')
-                                ->get();
-                                
+                        $query->where('is_active', 1)
+                                ->orWhere(function ($subQuery) {
+                                    $subQuery->where('is_active', 0)
+                                               ->has('trabajadores');
+                                });
+                    })
+                    ->orderBy('nombre')
+                    ->get();
+            
             $trabajadores = Trabajador::with('empresa')->orderBy('apellidos', 'asc')->get();
             return view('historial_asistencia', compact('trabajadores', 'empresas'));
         } catch (\Exception $e) {
@@ -44,7 +43,7 @@ class HistorialController extends Controller
     }
 
     /**
-     * Obtener detalles de asistencia de un trabajador con filtros.
+     * Obtener detalles de asistencia de un trabajador con filtros (Para vista Web).
      */
     public function obtenerDetalles(Request $request)
     {
@@ -80,9 +79,7 @@ class HistorialController extends Controller
                     'horas_extras' => null
                 ];
                 foreach ($registrosDia as $registro) {
-                    // Convertir tipo a clave (ej: "HORAS EXTRAS" -> "horas_extras")
                     $tipoKey = strtolower(str_replace(' ', '_', $registro->tipo));
-
                     if (array_key_exists($tipoKey, $detalle)) {
                         $detalle[$tipoKey] = Carbon::parse($registro->hora)->format('H:i:s');
                     }
@@ -153,12 +150,16 @@ class HistorialController extends Controller
         }
     }
 
-
     /**
      * Generar Excel de asistencias (Descarga normal filtrada).
+     * AHORA SOLO GENERA 3 HOJAS FIJAS (Sin hojas por usuario).
      */
     public function generarExcel(Request $request)
     {
+        // Aumentar límites para evitar TimeOut
+        ini_set('memory_limit', '512M');
+        set_time_limit(300);
+
         $tipoDescarga = $request->query('turno', 'todos');
         $empresaId = $request->query('empresa_id'); // Filtro de empresa
 
@@ -166,20 +167,16 @@ class HistorialController extends Controller
             $spreadsheet = new Spreadsheet();
             $spreadsheet->removeSheetByIndex(0);
 
-            // 1. Hoja de Resumen (Común para ambos tipos)
+            // 1. Hoja de Resumen (Conteo)
             $this->generarHojaResumen($spreadsheet, $empresaId);
 
-            // 2. Hojas de Datos
-            // ✅ CAMBIO: Generamos siempre primero el Bruto para que quede junto al Resumen
+            // 2. Hoja de Datos Brutos
             $this->generarHojaBruto($spreadsheet, $empresaId);
 
-            // ✅ NUEVO: Generamos la Hoja Optimizada inmediatamente después de la Bruta
+            // 3. Hoja Optimizada
             $this->generarHojaOptimizada($spreadsheet, $empresaId);
 
-            // 3. Si no es solo bruto, generamos las hojas individuales después
-            if ($tipoDescarga !== 'bruto') {
-                $this->generarHojasPorTrabajador($spreadsheet, $empresaId);
-            }
+            // NOTA: Se eliminó la generación de hojas individuales para proteger la RAM.
 
             $spreadsheet->setActiveSheetIndex(0);
             
@@ -198,34 +195,34 @@ class HistorialController extends Controller
     }
 
     /**
-     * ✅ NUEVA FUNCIÓN: Generar Excel de Backup (Siempre completo, sin filtros)
+     * Generar Excel de Backup (Siempre completo, sin filtros)
+     * AHORA SOLO GENERA 3 HOJAS FIJAS (Sin hojas por usuario).
      */
     public function generarExcelBackup()
     {
-        // Forzamos el tipo a 'todos' y el $empresaId a null (todas las empresas)
-        $tipoDescarga = 'todos';
-        $empresaId = null;
+        // Límites máximos para backup
+        ini_set('memory_limit', '-1');
+        set_time_limit(0);
+
+        $empresaId = null; // null = Todas las empresas
 
         try {
             $spreadsheet = new Spreadsheet();
             $spreadsheet->removeSheetByIndex(0);
 
-            // 1. Hoja de Resumen (Todas las empresas)
+            // 1. Hoja de Resumen
             $this->generarHojaResumen($spreadsheet, $empresaId);
             
-            // 2. Hojas de Datos (Completo + Bruto)
-            // ✅ CAMBIO: Generamos el Bruto inmediatamente después del resumen
+            // 2. Hoja de Datos Brutos
             $this->generarHojaBruto($spreadsheet, $empresaId);
 
-            // ✅ NUEVO: Generamos la Hoja Optimizada inmediatamente después de la Bruta
+            // 3. Hoja Optimizada
             $this->generarHojaOptimizada($spreadsheet, $empresaId);
             
-            // 3. Generamos las hojas individuales al final
-            $this->generarHojasPorTrabajador($spreadsheet, $empresaId);
+            // NOTA: Se eliminó la generación de hojas individuales.
 
             $spreadsheet->setActiveSheetIndex(0);
             
-            // Usamos un nombre de archivo específico para el backup
             $fecha = date('Y-m-d_H-i-s');
             $fileName = "BACKUP_COMPLETO_Asistencias_{$fecha}.xlsx";
             
@@ -237,22 +234,19 @@ class HistorialController extends Controller
             exit;
         } catch (\Exception $e) {
             Log::error('Error al generar Excel Backup: ' . $e->getMessage());
-            // No podemos redirigir en una descarga, mostramos error
             echo "Error al generar el backup: " . $e->getMessage();
         }
     }
 
     /**
-     * ✅ NUEVA FUNCIÓN: Eliminar TODOS los registros de asistencia
+     * Eliminar TODOS los registros de asistencia
      */
     public function eliminarTodosLosRegistros(Request $request)
     {
-        // 1. Validar que es Admin
         if (!auth()->user()->isAdmin()) {
             return response()->json(['success' => false, 'message' => 'Acción no autorizada.'], 403);
         }
 
-        // 2. Validar la clave
         $validator = Validator::make($request->all(), [
             'clave' => 'required|string|in:ELIMINAR',
         ]);
@@ -262,13 +256,9 @@ class HistorialController extends Controller
         }
 
         try {
-            // 3. Ejecutar el borrado (TRUNCATE es más rápido y resetea el ID)
             RegistroAsistencia::truncate();
-            
             Log::warning('Todos los registros de asistencia fueron eliminados por el usuario: ' . auth()->user()->usuario);
-            
             return response()->json(['success' => true, 'message' => '¡Todos los registros de asistencia han sido eliminados permanentemente!']);
-
         } catch (\Exception $e) {
             Log::error('Error al eliminar todos los registros: ' . $e->getMessage());
             return response()->json(['success' => false, 'message' => 'Error del servidor al intentar eliminar los registros.'], 500);
@@ -277,12 +267,11 @@ class HistorialController extends Controller
 
 
     // ===================================================================
-    // FUNCIONES PRIVADAS DE AYUDA PARA GENERAR EXCEL
-    // (Refactorizadas para ser reutilizables)
+    // FUNCIONES PRIVADAS DE AYUDA (OPTIMIZADAS CON CHUNK)
     // ===================================================================
 
     /**
-     * Genera la hoja de Resumen
+     * Genera la hoja de Resumen (Cuenta de asistencias)
      */
     private function generarHojaResumen($spreadsheet, $empresaId = null)
     {
@@ -312,8 +301,13 @@ class HistorialController extends Controller
             $resumenQuery->where('t.empresa_id', $empresaId);
         }
 
-        $resumen = $resumenQuery->get()->map(fn($item) => (array)$item);
-        $summarySheet->fromArray($resumen->toArray(), NULL, 'A2');
+        // USO DE CHUNK PARA OPTIMIZAR MEMORIA
+        $row = 2;
+        $resumenQuery->chunk(1000, function($rows) use ($summarySheet, &$row) {
+            $data = $rows->map(fn($item) => (array)$item)->toArray();
+            $summarySheet->fromArray($data, NULL, 'A' . $row);
+            $row += count($data);
+        });
     }
 
     /**
@@ -337,19 +331,25 @@ class HistorialController extends Controller
                 MAX(CASE WHEN ra.tipo = ? THEN ra.hora END) as salida,
                 MAX(CASE WHEN ra.tipo = ? THEN ra.hora END) as horas_extras,
                 t.turno', ['INGRESO', 'SALIDA', 'HORAS EXTRAS'])
-            ->whereNotNull('ra.fecha') // Asegurarse de que hay registros
+            ->whereNotNull('ra.fecha') 
             ->groupBy('t.nombres', 't.apellidos', 't.rut', 'e.nombre', 'ra.fecha', 't.turno')
-            ->orderBy('t.nombres')->orderBy('ra.fecha');
+            ->orderBy('ra.fecha', 'desc'); // Ordenar por fecha reciente
         
         if ($empresaId) {
             $query->where('t.empresa_id', $empresaId);
         }
 
-        $sheet->fromArray($query->get()->map(fn($item) => (array)$item)->toArray(), NULL, 'A2');
+        // USO DE CHUNK PARA OPTIMIZAR MEMORIA
+        $row = 2;
+        $query->chunk(1000, function($rows) use ($sheet, &$row) {
+            $data = $rows->map(fn($item) => (array)$item)->toArray();
+            $sheet->fromArray($data, NULL, 'A' . $row);
+            $row += count($data);
+        });
     }
 
     /**
-     * ✅ NUEVA FUNCION: Genera la Hoja Optimizada (Conteo binario 1/0)
+     * Genera la Hoja Optimizada (Conteo binario 1/0)
      */
     private function generarHojaOptimizada($spreadsheet, $empresaId = null)
     {
@@ -357,14 +357,12 @@ class HistorialController extends Controller
         $sheet->setTitle('Hoja Optimizada');
         $sheet->fromArray([['Nombres','Apellidos','RUT','Fecha','Ingreso','Salida','Horas Extras']], NULL, 'A1');
 
-        // Ajustar anchos de columna
         foreach (['A'=>25,'B'=>25,'C'=>15,'D'=>15,'E'=>10,'F'=>10,'G'=>15] as $col => $w) { 
             $sheet->getColumnDimension($col)->setWidth($w); 
         }
 
-        // Consulta optimizada con lógica binaria (1 si existe, 0 si no)
         $query = DB::table('trabajadores as t')
-            ->leftJoin('empresas as e', 't.empresa_id', '=', 'e.id') // Necesario para el filtrado aunque no se muestre
+            ->leftJoin('empresas as e', 't.empresa_id', '=', 'e.id') 
             ->leftJoin('registro_asistencias as ra', 't.rut', '=', 'ra.rut')
             ->selectRaw('t.nombres, t.apellidos, t.rut, ra.fecha,
                 MAX(CASE WHEN ra.tipo = ? THEN 1 ELSE 0 END) as ingreso,
@@ -373,58 +371,19 @@ class HistorialController extends Controller
                 ['INGRESO', 'SALIDA', 'HORAS EXTRAS'])
             ->whereNotNull('ra.fecha')
             ->groupBy('t.nombres', 't.apellidos', 't.rut', 'ra.fecha')
-            ->orderBy('t.nombres')->orderBy('ra.fecha');
+            ->orderBy('ra.fecha', 'desc');
         
         if ($empresaId) {
             $query->where('t.empresa_id', $empresaId);
         }
 
-        $sheet->fromArray($query->get()->map(fn($item) => (array)$item)->toArray(), NULL, 'A2');
-    }
-
-    /**
-     * Genera una hoja de cálculo por cada trabajador (Registro Completo).
-     */
-    private function generarHojasPorTrabajador($spreadsheet, $empresaId = null)
-    {
-        $query = DB::table('trabajadores as t')
-            ->leftJoin('empresas as e', 't.empresa_id', '=', 'e.id')
-            ->leftJoin('registro_asistencias as ra', 't.rut', '=', 'ra.rut');
-
-        if ($empresaId) {
-            $query->where('t.empresa_id', $empresaId);
-        }
-
-        $registros = $query->selectRaw('t.rut, t.nombres, t.apellidos, t.turno, e.nombre as empresa_nombre, ra.fecha,
-                MAX(CASE WHEN ra.tipo = ? THEN ra.hora END) as ingreso,
-                MAX(CASE WHEN ra.tipo = ? THEN ra.hora END) as salida,
-                MAX(CASE WHEN ra.tipo = ? THEN ra.hora END) as horas_extras',
-                ['INGRESO', 'SALIDA', 'HORAS EXTRAS'])
-            ->whereNotNull('ra.fecha')
-            ->groupBy('t.rut', 't.nombres', 't.apellidos', 't.turno', 'e.nombre', 'ra.fecha')
-            ->orderBy('t.nombres')->orderBy('ra.fecha')->get()->groupBy('rut');
-
-        foreach ($registros as $rut => $asistencias) {
-            $trabajador = $asistencias->first();
-            $sheet = $spreadsheet->createSheet();
-            
-            $titulo = preg_replace('/[\\*\\/\\?\\[\\]:]/', '', $trabajador->nombres . ' ' . $trabajador->apellidos);
-            $sheet->setTitle(substr($titulo, 0, 31));
-
-            $sheet->fromArray([['Empresa', 'RUT', 'Turno', 'Fecha Turno', 'H. Ingreso', 'H. Salida', 'H. Extras']], NULL, 'A1');
-            foreach (['A'=>20,'B'=>15,'C'=>15,'D'=>20,'E'=>20,'F'=>20,'G'=>20] as $col => $w) { 
-                $sheet->getColumnDimension($col)->setWidth($w); 
-            }
-
-            $rowData = $asistencias->map(function($asistencia) use ($trabajador, $rut) {
-                return [
-                    $trabajador->empresa_nombre, $rut, $trabajador->turno,
-                    $asistencia->fecha ?? 'S/R', $asistencia->ingreso ?? 'S/R',
-                    $asistencia->salida ?? 'S/R', $asistencia->horas_extras ?? 'S/R'
-                ];
-            });
-            $sheet->fromArray($rowData->toArray(), NULL, "A2");
-        }
+        // USO DE CHUNK PARA OPTIMIZAR MEMORIA
+        $row = 2;
+        $query->chunk(1000, function($rows) use ($sheet, &$row) {
+            $data = $rows->map(fn($item) => (array)$item)->toArray();
+            $sheet->fromArray($data, NULL, 'A' . $row);
+            $row += count($data);
+        });
     }
 
     /**
@@ -433,7 +392,8 @@ class HistorialController extends Controller
     private function generarNombreArchivo($tipoDescarga, $empresaId = null)
     {
         $fecha = date('Y-m-d');
-        $tipo = ($tipoDescarga === 'bruto') ? 'Registro_Bruto' : 'Registro_Completo';
+        // Unificamos el nombre ya que ahora el contenido es el mismo
+        $tipo = 'Registro_General'; 
         
         if ($empresaId) {
             $empresa = Empresa::find($empresaId);
