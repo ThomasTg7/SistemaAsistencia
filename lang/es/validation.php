@@ -15,6 +15,7 @@ return [
     'max' => ['string' => 'El campo :attribute no puede superar :max caracteres.', 'numeric' => 'El campo :attribute no puede ser mayor que :max.'],
     'min' => ['string' => 'El campo :attribute debe tener al menos :min caracteres.', 'numeric' => 'El campo :attribute debe ser al menos :min.'],
     'not_in' => 'El valor de :attribute no es válido.',
+    'present' => 'Falta el campo :attribute.',
     'required' => 'El campo :attribute es obligatorio.',
     'string' => 'El campo :attribute debe ser texto.',
     'unique' => 'El valor de :attribute ya está registrado.',

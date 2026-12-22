@@ -1,0 +1,194 @@
+<?php
+
+namespace App\Asistencia;
+
+use App\Models\Jornada;
+use App\Models\Trabajador;
+use App\Support\Rut;
+use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
+use PhpOffice\PhpSpreadsheet\Cell\DataType;
+use PhpOffice\PhpSpreadsheet\Shared\Date;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Style\NumberFormat;
+use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
+
+/** Fuente única de datos para historial, Excel y correo diario. */
+final class ReporteAsistencia
+{
+    private const SIN_REGISTRO = 'S/R';
+
+    /**
+     * Jornadas con al menos una hora, de la más reciente a la más antigua.
+     *
+     * @param  array{empresa_id?: ?int, turno_id?: ?int, rut?: ?string, desde?: ?string, hasta?: ?string, estado?: ?string}  $filtros
+     */
+    public function consulta(array $filtros): Builder
+    {
+        $consulta = Jornada::query()
+            ->with(['trabajador', 'empresa', 'turno'])
+            ->where(fn (Builder $q) => $q->whereNotNull('ingreso_at')->orWhereNotNull('salida_at')->orWhereNotNull('extra_at'))
+            ->when($filtros['empresa_id'] ?? null, fn (Builder $q, $id) => $q->where('empresa_id', $id))
+            ->when($filtros['turno_id'] ?? null, fn (Builder $q, $id) => $q->where('turno_id', $id))
+            ->when($filtros['desde'] ?? null, fn (Builder $q, $fecha) => $q->where('fecha', '>=', $fecha))
+            ->when($filtros['hasta'] ?? null, fn (Builder $q, $fecha) => $q->where('fecha', '<=', $fecha))
+            ->when($filtros['rut'] ?? null, fn (Builder $q, $texto) => $q->whereHas('trabajador', fn (Builder $t) => $this->buscarPersona($t, $texto)))
+            ->orderByDesc('fecha')->orderByDesc('id');
+
+        return $this->filtrarEstado($consulta, EstadoJornada::tryFrom($filtros['estado'] ?? ''));
+    }
+
+    /** @param array<string, mixed> $filtros Los mismos de consulta(). */
+    public function excel(array $filtros = []): Spreadsheet
+    {
+        $libro = new Spreadsheet;
+        $libro->removeSheetByIndex(0);
+        $resumen = $this->crearHoja($libro, 'Cuenta de asistencias',
+            ['Nombres', 'Apellidos', 'RUT', 'Empresa', 'Turno', 'Año', 'Mes', 'Ingresos', 'Salidas', 'Horas Extras']);
+        $bruto = $this->crearHoja($libro, 'Registro Bruto',
+            ['Nombres', 'Apellidos', 'RUT', 'Empresa', 'Turno', 'Fecha Turno', 'H. Ingreso', 'H. Salida', 'H. Extras', 'Horas Extras', 'Estado']);
+        $optimizada = $this->crearHoja($libro, 'Hoja Optimizada',
+            ['Nombres', 'Apellidos', 'RUT', 'Fecha', 'Ingreso', 'Salida', 'Horas Extras']);
+
+        $ahora = CarbonImmutable::now();
+        $meses = [];
+        $conJornada = [];
+        $fila = 2;
+
+        foreach ($this->consulta($filtros)->lazy(1000) as $jornada) {
+            /** @var Jornada $jornada */
+            $persona = $this->persona($jornada->trabajador);
+            $this->escribir($bruto, $fila, [
+                ...$persona,
+                $jornada->empresa->nombre,
+                $jornada->turno->nombre,
+                $jornada->fecha,
+                $jornada->ingreso_at?->format('H:i') ?? self::SIN_REGISTRO,
+                $jornada->salida_at?->format('H:i') ?? self::SIN_REGISTRO,
+                $jornada->extra_at?->format('H:i') ?? self::SIN_REGISTRO,
+                $jornada->horas_extra,
+                $jornada->estado($ahora)->etiqueta(),
+            ]);
+            $this->escribir($optimizada, $fila, [
+                ...$persona,
+                $jornada->fecha,
+                (int) ($jornada->ingreso_at !== null),
+                (int) ($jornada->salida_at !== null),
+                $jornada->horas_extra,
+            ]);
+            $fila++;
+
+            $conJornada[$jornada->trabajador_id] = true;
+            $clave = implode('|', [$jornada->trabajador_id, $jornada->turno_id, $jornada->fecha->format('Y-m')]);
+            $meses[$clave] ??= [
+                ...$persona, $jornada->empresa->nombre, $jornada->turno->nombre,
+                $jornada->fecha->year, $jornada->fecha->locale('es')->monthName, 0, 0, 0,
+            ];
+            $meses[$clave][7] += (int) ($jornada->ingreso_at !== null);
+            $meses[$clave][8] += (int) ($jornada->salida_at !== null);
+            $meses[$clave][9] += $jornada->horas_extra;
+        }
+
+        if ($fila === 2) {
+            $this->escribir($bruto, 2, ['No hay registros de asistencia para mostrar.']);
+        }
+
+        $filas = [...array_values($meses), ...$this->sinJornadas($filtros, $conJornada)];
+        usort($filas, fn (array $a, array $b) => [$a[1], $a[0], $a[2]] <=> [$b[1], $b[0], $b[2]]);
+        foreach ($filas as $i => $valores) {
+            $this->escribir($resumen, $i + 2, $valores);
+        }
+
+        $libro->setActiveSheetIndex(0);
+
+        return $libro;
+    }
+
+    /**
+     * Trabajadores sin jornadas en el rango, para que el resumen muestre también las ausencias.
+     *
+     * @param  array<int, true>  $conJornada
+     * @return list<list<mixed>>
+     */
+    private function sinJornadas(array $filtros, array $conJornada): array
+    {
+        if ($filtros['estado'] ?? null) {
+            return [];
+        }
+
+        return Trabajador::query()->with(['empresa', 'turnoHabitual'])
+            ->when($filtros['empresa_id'] ?? null, fn (Builder $q, $id) => $q->where('empresa_id', $id))
+            ->when($filtros['turno_id'] ?? null, fn (Builder $q, $id) => $q->where('turno_id', $id))
+            ->when($filtros['rut'] ?? null, fn (Builder $q, $texto) => $this->buscarPersona($q, $texto))
+            ->get()
+            ->reject(fn (Trabajador $t) => isset($conJornada[$t->id]))
+            ->map(fn (Trabajador $t) => [
+                ...$this->persona($t), $t->empresa?->nombre ?? 'N/A', $t->turnoHabitual?->nombre ?? 'Sin asignar', 'N/A', 'N/A', 0, 0, 0,
+            ])
+            ->values()->all();
+    }
+
+    /** Con números busca por RUT; sin números, por nombre o apellido. */
+    private function buscarPersona(Builder $trabajadores, string $texto): Builder
+    {
+        if (preg_match('/\d/', $texto)) {
+            $rut = preg_replace('/[^\dK]/', '', Rut::normalizar($texto));
+
+            return $trabajadores->whereRaw("REPLACE(rut, '-', '') LIKE ?", ["%$rut%"]);
+        }
+
+        return $trabajadores->where(fn (Builder $q) => $q
+            ->where('nombres', 'like', "%$texto%")->orWhere('apellidos', 'like', "%$texto%"));
+    }
+
+    /** Mismas reglas que Jornada::estado(), expresadas en SQL. */
+    private function filtrarEstado(Builder $consulta, ?EstadoJornada $estado): Builder
+    {
+        if ($estado === null) {
+            return $consulta;
+        }
+        $consulta->where('por_revisar', $estado === EstadoJornada::PorRevisar);
+        $ahora = CarbonImmutable::now('UTC')->startOfMinute()->toDateTimeString();
+
+        return match ($estado) {
+            EstadoJornada::PorRevisar => $consulta,
+            EstadoJornada::Completa => $consulta->whereNotNull('salida_at'),
+            EstadoJornada::EnCurso => $consulta->whereNull('salida_at')->where('cierra_at', '>=', $ahora),
+            EstadoJornada::Incompleta => $consulta->whereNull('salida_at')->where('cierra_at', '<', $ahora),
+        };
+    }
+
+    /** @return array{string, string, string} */
+    private function persona(Trabajador $trabajador): array
+    {
+        return [$trabajador->nombres, $trabajador->apellidos, $trabajador->rut];
+    }
+
+    /** @param list<string> $encabezados */
+    private function crearHoja(Spreadsheet $libro, string $titulo, array $encabezados): Worksheet
+    {
+        $hoja = $libro->createSheet()->setTitle($titulo);
+        $this->escribir($hoja, 1, $encabezados);
+        $hoja->getStyle('1:1')->getFont()->setBold(true);
+        $hoja->freezePane('A2');
+        foreach (array_keys($encabezados) as $i) {
+            $hoja->getColumnDimensionByColumn($i + 1)->setWidth($i < 2 ? 25 : 16);
+        }
+
+        return $hoja;
+    }
+
+    /** Los textos van con tipo explícito: un nombre como "=1+1" nunca se ejecuta como fórmula. */
+    private function escribir(Worksheet $hoja, int $fila, array $valores): void
+    {
+        foreach ($valores as $i => $valor) {
+            $celda = $hoja->getCell([$i + 1, $fila]);
+            if ($valor instanceof \DateTimeInterface) {
+                $celda->setValueExplicit(Date::formattedPHPToExcel((int) $valor->format('Y'), (int) $valor->format('m'), (int) $valor->format('d')), DataType::TYPE_NUMERIC);
+                $celda->getStyle()->getNumberFormat()->setFormatCode(NumberFormat::FORMAT_DATE_DDMMYYYY);
+            } else {
+                $celda->setValueExplicit($valor, is_int($valor) ? DataType::TYPE_NUMERIC : DataType::TYPE_STRING);
+            }
+        }
+    }
+}

@@ -115,4 +115,7 @@ return [
         'name' => env('MAIL_FROM_NAME', 'Example'),
     ],
 
+    // Destino del reporte diario de asistencia.
+    'reporte_destino' => env('REPORTE_DESTINO', 'reportes@agroplusrm.cl'),
+
 ];

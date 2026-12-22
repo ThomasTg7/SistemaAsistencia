@@ -8,7 +8,7 @@ use App\Http\Controllers\HistorialController;
 use App\Http\Controllers\ConfiguracionTurnosController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\InicioController;
-use App\Http\Controllers\TablaAsistenciasController;
+use App\Http\Controllers\JornadaController;
 use App\Http\Controllers\TurnoController;
 
 /*
@@ -48,11 +48,7 @@ Route::middleware(['auth'])->group(function () {
 
     // Rutas para historial de asistencias (acceso general)
     Route::get('/historial-asistencia', [HistorialController::class, 'index'])->name('historial.index');
-    Route::get('/historial-asistencia/detalles', [HistorialController::class, 'obtenerDetalles'])->name('historial.detalles');
-    Route::post('/historial-asistencia/calcular', [HistorialController::class, 'calcularAsistencia'])->name('historial.calcular');
-
-    // Ruta de tabla de asistencias (solo lectura para todos)
-    Route::get('/historial-asistencia/tabla-asistencias', [TablaAsistenciasController::class, 'index'])->name('tabla.asistencias.index');
+    Route::redirect('/historial-asistencia/tabla-asistencias', '/historial-asistencia'); // Dirección antigua
 
     // Ruta de configuración de turnos (solo lectura para todos)
     Route::get('/configuracion-turnos', [ConfiguracionTurnosController::class, 'index'])->name('configuracion.turnos.index');
@@ -87,9 +83,9 @@ Route::middleware(['auth', 'role:admin'])->group(function () {
     Route::delete('/historial-asistencia/eliminar-todo', [HistorialController::class, 'eliminarTodosLosRegistros'])->name('historial.eliminarTodo');
 
 
-    // ✅ Tabla de asistencias: editar y eliminar (solo admin)
-    Route::put('/historial-asistencia/tabla-asistencias/{id}', [TablaAsistenciasController::class, 'update'])->name('tabla.asistencias.update');
-    Route::delete('/historial-asistencia/tabla-asistencias/{id}', [TablaAsistenciasController::class, 'destroy'])->name('tabla.asistencias.destroy');
+    // ✅ Correcciones de jornadas (solo admin)
+    Route::put('/jornadas/{jornada}', [JornadaController::class, 'update'])->name('jornadas.update');
+    Route::post('/jornadas/{jornada}/anular', [JornadaController::class, 'anular'])->name('jornadas.anular');
 
     // ✅ Configuración de turnos: todas las operaciones de escritura (solo admin)
     Route::post('/turnos', [TurnoController::class, 'store'])->name('turnos.store');
