@@ -62,7 +62,7 @@
 
 
                 <div class="botones-contenedor">
-                    @if(file_exists(public_path($trabajador->qr_code)))
+                    @if($trabajador->qr_code && file_exists(public_path($trabajador->qr_code)))
                         <button class="boton-tarjeta btn-descargar-qr" 
                                 data-ruta="{{ asset($trabajador->qr_code) }}" 
                                 data-nombre="{{ urlencode($trabajador->rut . '_' . $trabajador->apellidos . '_' . $trabajador->nombres) }}.png">

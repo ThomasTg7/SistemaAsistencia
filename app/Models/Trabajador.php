@@ -35,10 +35,11 @@ class Trabajador extends Model
     protected $dates = [
         'fecha_ingreso',
         'fecha_creacion',
-        'fecha_modificacion'
+        'fecha_modificacion',
     ];
 
     const CREATED_AT = 'fecha_creacion';
+
     const UPDATED_AT = 'fecha_modificacion';
 
     /**

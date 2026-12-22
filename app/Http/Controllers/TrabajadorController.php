@@ -6,6 +6,7 @@ use App\Models\Trabajador;
 use App\Models\Empresa;
 use App\Models\CambioTurno;
 use App\Models\Turno;
+use App\Support\CodigoQr;
 use App\Support\Rut;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -13,12 +14,6 @@ use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Facades\DB; // Importar DB para transacciones
 use Illuminate\Support\Facades\Log; // Importar Log
-// Importar clases de Endroid QR Code
-use Endroid\QrCode\QrCode;
-use Endroid\QrCode\Writer\PngWriter;
-use Endroid\QrCode\Encoding\Encoding;
-use Endroid\QrCode\ErrorCorrectionLevel;
-use Endroid\QrCode\RoundBlockSizeMode;
 use Illuminate\Validation\Rule;
 
 class TrabajadorController extends Controller
@@ -109,27 +104,6 @@ class TrabajadorController extends Controller
         }
 
         try {
-            $qrPath = public_path('qrcodes');
-            if (!File::exists($qrPath)) {
-                File::makeDirectory($qrPath, 0755, true);
-            }
-
-            $qrFileName = $request->rut . '.png';
-            $qrFilePath = $qrPath . '/' . $qrFileName;
-
-            $qrCode = new QrCode(
-                $request->rut,
-                new Encoding('UTF-8'),
-                ErrorCorrectionLevel::High,
-                300,
-                10,
-                RoundBlockSizeMode::Margin
-            );
-
-            $writer = new PngWriter();
-            $result = $writer->write($qrCode);
-            file_put_contents($qrFilePath, $result->getString());
-
             $nombreBancoFinal = ($request->banco === 'Otro') ? $request->banco_otro : $request->banco;
 
             $trabajador = Trabajador::create([
@@ -139,7 +113,7 @@ class TrabajadorController extends Controller
                 'rut' => $request->rut,
                 'fecha_ingreso' => $request->fecha_ingreso,
                 'turno_id' => $request->turno_id,
-                'qr_code' => 'qrcodes/' . $qrFileName,
+                'qr_code' => CodigoQr::guardar($request->rut),
                 'banco' => $nombreBancoFinal,
                 'tipo_cuenta' => $request->tipo_cuenta,
                 'numero_cuenta' => $request->numero_cuenta,
