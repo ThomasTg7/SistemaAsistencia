@@ -2,21 +2,28 @@
 
 namespace App\Http\Controllers;
 
+use App\Asistencia\EjeTurnos;
+use App\Asistencia\TableroTurnos;
+use App\Asistencia\TurnoVigente;
+use App\Asistencia\VentanaTurno;
 use App\Models\Trabajador;
 use App\Models\Empresa;
-use App\Models\RegistroAsistencia; // Asegúrate de importar el modelo RegistroAsistencia
+use App\Models\CambioTurno;
+use App\Models\Jornada;
+use App\Models\Turno;
+use App\Personas\ReglasPersona;
+use App\Support\CodigoQr;
+use App\Support\Rut;
+use Carbon\CarbonImmutable;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Facades\DB; // Importar DB para transacciones
 use Illuminate\Support\Facades\Log; // Importar Log
-// Importar clases de Endroid QR Code
-use Endroid\QrCode\QrCode;
-use Endroid\QrCode\Writer\PngWriter;
-use Endroid\QrCode\Encoding\Encoding;
-use Endroid\QrCode\ErrorCorrectionLevel;
-use Endroid\QrCode\RoundBlockSizeMode;
-use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
+use Illuminate\View\View;
 
 class TrabajadorController extends Controller
 {
@@ -25,48 +32,50 @@ class TrabajadorController extends Controller
      */
     public function index(Request $request)
     {
-        $query = Trabajador::with('empresa');
+        $query = Trabajador::with(['empresa', 'turnoHabitual']);
 
         if ($request->filled('buscar_rut')) {
-            $query->where('rut', 'LIKE', '%' . $request->buscar_rut . '%');
+            $query->buscar((string) $request->buscar_rut);
         }
 
         if ($request->filled('empresa_id')) {
             $query->where('empresa_id', $request->empresa_id);
         }
 
-        $trabajadores = $query->orderBy('apellidos', 'asc')->get();
-        
-        // 1. Para el filtro de búsqueda (Activas + Inactivas con trabajadores)
-        $empresas_para_filtro = Empresa::where(function ($query) {
-                                        // Opción 1: La empresa está activa
-                                        $query->where('is_active', 1)
-                                              // Opción 2: La empresa está inactiva PERO tiene trabajadores
-                                              ->orWhere(function ($subQuery) {
-                                                  $subQuery->where('is_active', 0)
-                                                           ->has('trabajadores');
-                                              });
-                                    })
-                                    ->orderBy('nombre')
-                                    ->get();
-
-        // 2. Para el modal de CREAR (Solo Activas)
-        $empresas_activas = Empresa::where('is_active', 1)->orderBy('nombre')->get();
-
-        // 3. Para el modal de EDICIÓN (TODAS, para mostrar la selección actual aunque sea inactiva)
-        $empresas_todas = Empresa::orderBy('nombre')->get();
-
-
         return view('trabajadores', [
-            'trabajadores' => $trabajadores,
-            'empresas' => $empresas_para_filtro, // Usada en el filtro de búsqueda
-            'empresas_activas' => $empresas_activas, // Usada en el modal de CREAR
-            'empresas_todas' => $empresas_todas, // Usada en el modal de EDITAR
-            'filtros' => [
-                'buscar_rut' => $request->buscar_rut,
-                'empresa_id' => $request->empresa_id
-            ]
+            'trabajadores' => $query->orderBy('nombres')->orderBy('apellidos')->get(),
+            'estados' => (new TableroTurnos(CarbonImmutable::now()))->personas(),
+            // Las desactivadas siguen visibles para no perder la empresa actual de sus trabajadores.
+            'empresas' => Empresa::orderBy('nombre')->get(),
+            'turnos' => Turno::where('activo', true)->orderBy('hora_entrada')->get(),
+            'filtros' => ['buscar_rut' => $request->buscar_rut, 'empresa_id' => $request->empresa_id],
         ]);
+    }
+
+    /** Ficha que se abre dentro de la pantalla Personas. */
+    public function ficha(Trabajador $trabajador): View
+    {
+        $trabajador->load(['empresa', 'turnoHabitual']);
+        $jornadas = $trabajador->jornadas()->whereNotNull('ingreso_at')->orderByDesc('fecha')->limit(5)->get();
+
+        return view('personas.ficha', [
+            'persona' => $trabajador,
+            'estado' => (new TableroTurnos(CarbonImmutable::now()))->personas()[$trabajador->id] ?? null,
+            'ahora' => CarbonImmutable::now(VentanaTurno::ZONA),
+            'jornadas' => $jornadas,
+            'eje' => EjeTurnos::para($jornadas->flatMap(fn (Jornada $j) => array_map(
+                fn ($hora) => $hora === null ? null : EjeTurnos::hora($j->fecha->toDateString(), $hora),
+                [$j->ingreso_at, $j->salida_at, $j->extra_at],
+            ))),
+            'cambios' => $trabajador->cambiosTurno()->with('turno')->where('fecha', '>=', TurnoVigente::hoy())->orderBy('fecha')->get(),
+            'turnos' => Turno::where('empresa_id', $trabajador->empresa_id)->where('activo', true)->orderBy('hora_entrada')->get(),
+        ]);
+    }
+
+    /** Imagen QR de la credencial, generada al momento. */
+    public function qr(Trabajador $trabajador): Response
+    {
+        return response(CodigoQr::png($trabajador->rut), 200, ['Content-Type' => 'image/png', 'Cache-Control' => 'private, max-age=3600']);
     }
 
     /**
@@ -74,22 +83,15 @@ class TrabajadorController extends Controller
      */
     public function store(Request $request)
     {
+        $request->merge(['rut' => Rut::normalizar((string) $request->input('rut'))]);
+
         $validator = Validator::make($request->all(), [
             'empresa_id' => 'required|exists:empresas,id,is_active,1',
-            'nombres' => 'required|string|max:255',
-            'apellidos' => 'required|string|max:255',
-            'rut' => 'required|string|max:10|unique:trabajadores,rut',
-            'fecha_ingreso' => 'required|date',
-            'turno' => 'required|in:Día,Noche',
-            'banco' => 'nullable|string|max:100',
+            'rut' => [...ReglasPersona::rut(), 'unique:trabajadores,rut'],
+            'turno_id' => $this->reglaTurno($request->input('empresa_id')),
             'banco_otro' => 'nullable|string|max:100',
-            'tipo_cuenta' => 'nullable|string|max:50',
-            'numero_cuenta' => 'nullable|string|max:50',
-            'numero_contacto' => 'nullable|string|max:20',
-            'domicilio' => 'nullable|string|max:255',
-            'afp' => 'nullable|string|max:100',
-            'sistema_salud' => 'nullable|in:FONASA,ISAPRE',
-        ]);
+            ...ReglasPersona::datos(),
+        ], ReglasPersona::MENSAJES);
 
         if ($validator->fails()) {
             if ($request->expectsJson()) {
@@ -103,27 +105,6 @@ class TrabajadorController extends Controller
         }
 
         try {
-            $qrPath = public_path('qrcodes');
-            if (!File::exists($qrPath)) {
-                File::makeDirectory($qrPath, 0755, true);
-            }
-
-            $qrFileName = $request->rut . '.png';
-            $qrFilePath = $qrPath . '/' . $qrFileName;
-
-            $qrCode = new QrCode(
-                $request->rut,
-                new Encoding('UTF-8'),
-                ErrorCorrectionLevel::High,
-                300,
-                10,
-                RoundBlockSizeMode::Margin
-            );
-
-            $writer = new PngWriter();
-            $result = $writer->write($qrCode);
-            file_put_contents($qrFilePath, $result->getString());
-
             $nombreBancoFinal = ($request->banco === 'Otro') ? $request->banco_otro : $request->banco;
 
             $trabajador = Trabajador::create([
@@ -132,8 +113,8 @@ class TrabajadorController extends Controller
                 'apellidos' => $request->apellidos,
                 'rut' => $request->rut,
                 'fecha_ingreso' => $request->fecha_ingreso,
-                'turno' => $request->turno,
-                'qr_code' => 'qrcodes/' . $qrFileName,
+                'turno_id' => $request->turno_id,
+                'qr_code' => CodigoQr::guardar($request->rut),
                 'banco' => $nombreBancoFinal,
                 'tipo_cuenta' => $request->tipo_cuenta,
                 'numero_cuenta' => $request->numero_cuenta,
@@ -169,19 +150,10 @@ class TrabajadorController extends Controller
         $validator = Validator::make($request->all(), [
             'id' => 'required|exists:trabajadores,id',
             'empresa_id' => 'required|exists:empresas,id',
-            'nombres' => 'required|string|max:255',
-            'apellidos' => 'required|string|max:255',
-            'fecha_ingreso' => 'required|date',
-            'turno' => 'required|in:Día,Noche',
-            'banco' => 'nullable|string|max:100',
+            'turno_id' => $this->reglaTurno($request->input('empresa_id')),
             'banco_otro' => 'nullable|string|max:100',
-            'tipo_cuenta' => 'nullable|string|max:50',
-            'numero_cuenta' => 'nullable|string|max:50',
-            'numero_contacto' => 'nullable|string|max:20',
-            'domicilio' => 'nullable|string|max:255',
-            'afp' => 'nullable|string|max:100',
-            'sistema_salud' => 'nullable|in:FONASA,ISAPRE',
-        ]);
+            ...ReglasPersona::datos(),
+        ], ReglasPersona::MENSAJES);
 
         if ($validator->fails()) {
             if ($request->expectsJson()) {
@@ -204,7 +176,7 @@ class TrabajadorController extends Controller
                 'nombres' => $request->nombres,
                 'apellidos' => $request->apellidos,
                 'fecha_ingreso' => $request->fecha_ingreso,
-                'turno' => $request->turno,
+                'turno_id' => $request->turno_id,
                 'banco' => $nombreBancoFinal,
                 'tipo_cuenta' => $request->tipo_cuenta,
                 'numero_cuenta' => $request->numero_cuenta,
@@ -213,6 +185,11 @@ class TrabajadorController extends Controller
                 'afp' => $request->afp,
                 'sistema_salud' => $request->sistema_salud,
             ]);
+
+            // Un cambio pendiente hacia un turno de la empresa anterior ya no corresponde.
+            $trabajador->cambiosTurno()->where('fecha', '>=', TurnoVigente::hoy())
+                ->whereHas('turno', fn ($t) => $t->where('empresa_id', '!=', $trabajador->empresa_id))
+                ->delete();
 
             if ($request->expectsJson()) {
                 return response()->json([
@@ -238,7 +215,13 @@ class TrabajadorController extends Controller
     {
         try {
             $trabajador = Trabajador::findOrFail($id);
-            return response()->json($trabajador);
+            $cambios = $trabajador->cambiosTurno()->with('turno')->orderByDesc('fecha')->limit(10)->get();
+
+            return response()->json($trabajador->toArray() + [
+                'cambios_turno' => $cambios->map(fn (CambioTurno $c) => [
+                    'id' => $c->id, 'fecha' => $c->fecha->toDateString(), 'turno' => $c->turno->nombre,
+                ]),
+            ]);
         } catch (\Exception $e) {
             return response()->json(['success' => false, 'message' => 'Trabajador no encontrado'], 404);
         }
@@ -277,11 +260,7 @@ class TrabajadorController extends Controller
                 }
             }
 
-            // 2. Eliminar TODOS los registros de asistencia asociados al RUT
-            RegistroAsistencia::where('rut', $rutTrabajador)->delete();
-            Log::info("Registros de asistencia eliminados para el RUT: {$rutTrabajador}");
-
-            // 3. Eliminar al trabajador
+            // 2. Eliminar al trabajador; la base borra en cascada jornadas, marcas y cambios de turno
             $trabajador->delete();
             Log::warning("Trabajador {$rutTrabajador} eliminado por el usuario: " . auth()->user()->usuario);
 
@@ -295,5 +274,35 @@ class TrabajadorController extends Controller
             return response()->json(['success' => false, 'message' => 'Error al eliminar el trabajador y sus registros: ' . $e->getMessage()], 500);
         }
         // ✅ FIN DE CAMBIOS
+    }
+
+    /** Asigna otro turno solo para una fecha. Repetir la fecha reemplaza el cambio. */
+    public function guardarCambioTurno(Request $request, Trabajador $trabajador): JsonResponse
+    {
+        $datos = $request->validate([
+            'fecha' => 'required|date_format:Y-m-d',
+            'turno_id' => $this->reglaTurno($trabajador->empresa_id),
+        ]);
+
+        if ($trabajador->jornadas()->where('fecha', $datos['fecha'])->whereNotNull('ingreso_at')->exists()) {
+            return response()->json(['message' => 'Esa fecha ya tiene asistencia registrada.'], 422);
+        }
+
+        $trabajador->cambiosTurno()->updateOrCreate(['fecha' => $datos['fecha']], ['turno_id' => $datos['turno_id']]);
+
+        return response()->json(['message' => 'Cambio de turno guardado.'], 201);
+    }
+
+    public function eliminarCambioTurno(Trabajador $trabajador, int $cambio): JsonResponse
+    {
+        $trabajador->cambiosTurno()->findOrFail($cambio)->delete();
+
+        return response()->json(['message' => 'Cambio de turno eliminado.']);
+    }
+
+    /** El turno debe estar activo y ser de la empresa del trabajador. */
+    private function reglaTurno(mixed $empresaId): array
+    {
+        return ['required', 'integer', Rule::exists('turnos', 'id')->where('empresa_id', $empresaId)->where('activo', true)];
     }
 }

@@ -2,8 +2,11 @@
 
 namespace App\Models;
 
+use App\Support\Rut;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Str;
 
 class Trabajador extends Model
 {
@@ -17,13 +20,12 @@ class Trabajador extends Model
      */
     protected $fillable = [
         'empresa_id',
+        'turno_id',
         'nombres',
         'apellidos',
         'rut',
         'fecha_ingreso',
-        'turno',
         'qr_code',
-        'iv',
         'banco',
         'tipo_cuenta',
         'numero_cuenta',
@@ -36,10 +38,11 @@ class Trabajador extends Model
     protected $dates = [
         'fecha_ingreso',
         'fecha_creacion',
-        'fecha_modificacion'
+        'fecha_modificacion',
     ];
 
     const CREATED_AT = 'fecha_creacion';
+
     const UPDATED_AT = 'fecha_modificacion';
 
     /**
@@ -51,6 +54,22 @@ class Trabajador extends Model
         return $this->belongsTo(Empresa::class, 'empresa_id');
     }
 
+    /** Turno que cumple normalmente; un CambioTurno puede reemplazarlo en una fecha. */
+    public function turnoHabitual()
+    {
+        return $this->belongsTo(Turno::class, 'turno_id');
+    }
+
+    public function jornadas()
+    {
+        return $this->hasMany(Jornada::class);
+    }
+
+    public function cambiosTurno()
+    {
+        return $this->hasMany(CambioTurno::class);
+    }
+
     public function getNombreCompletoAttribute()
     {
         return "{$this->nombres} {$this->apellidos}";
@@ -59,5 +78,28 @@ class Trabajador extends Model
     public function getQrCodeUrlAttribute()
     {
         return asset($this->qr_code);
+    }
+
+    /** Con números busca por RUT en cualquier formato; sin números, por todas las palabras del nombre. */
+    public function scopeBuscar(Builder $consulta, string $texto): void
+    {
+        if (preg_match('/\d/', $texto)) {
+            $rut = preg_replace('/[^\dK]/', '', Rut::normalizar($texto));
+            $consulta->whereRaw("REPLACE(rut, '-', '') LIKE ?", ["%$rut%"]);
+
+            return;
+        }
+
+        // Se compara aquí para ignorar tildes igual en cualquier base de datos.
+        $palabras = preg_split('/[\s,]+/', self::sinTildes($texto), -1, PREG_SPLIT_NO_EMPTY);
+        $ids = self::query()->toBase()->get(['id', 'nombres', 'apellidos'])
+            ->filter(fn ($t) => Str::containsAll(self::sinTildes("$t->nombres $t->apellidos"), $palabras))
+            ->pluck('id');
+        $consulta->whereIntegerInRaw($consulta->qualifyColumn('id'), $ids);
+    }
+
+    private static function sinTildes(string $texto): string
+    {
+        return Str::lower(Str::ascii($texto));
     }
 }

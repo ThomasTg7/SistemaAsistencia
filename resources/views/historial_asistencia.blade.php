@@ -1,185 +1,221 @@
+@extends('layouts.app')
+@section('titulo', 'Historial')
+
 @php
-    \Carbon\Carbon::setLocale('es');
+    $admin = auth()->user()->isAdmin();
+    $valor = fn (string $campo) => $filtros[$campo] ?? '';
+    $con = fn (array $cambios) => route('historial.index', array_filter(array_merge($filtros, $cambios), fn ($v) => $v !== null && $v !== ''));
+    $nombresCampo = ['ingreso' => 'Ingreso', 'salida' => 'Salida', 'horas_extras' => 'Extra'];
+    $empresaElegida = $empresas->firstWhere('id', $valor('empresa_id'));
+    $turnoElegido = $empresas->flatMap->turnos->firstWhere('id', $valor('turno_id'));
+    $fechaCorta = fn (string $f) => \Carbon\CarbonImmutable::parse($f)->format('d/m/Y');
+    $irA = fn ($d) => $con(['desde' => $d->toDateString(), 'hasta' => $d->toDateString()]);
+    $enHoy = $dias->last()['fecha'] === $ahora->toDateString();
+    // Filtros elegidos además del día: se muestran juntos y se quitan de una vez.
+    $activos = array_filter([
+        $valor('rut') ? '«'.$valor('rut').'»' : null,
+        $empresaElegida?->nombre,
+        $turnoElegido ? 'turno '.$turnoElegido->nombre : null,
+        $valor('estado') === 'por_resolver' ? 'por resolver' : ($valor('estado') ? \App\Asistencia\EstadoJornada::from($valor('estado'))->etiqueta() : null),
+    ]);
+    $titulo = match (true) {
+        $dia !== null => ucfirst(\Carbon\CarbonImmutable::parse($dia)->locale('es')->isoFormat('dddd D [de] MMMM')),
+        $valor('desde') && $valor('hasta') => 'Del '.$fechaCorta($valor('desde')).' al '.$fechaCorta($valor('hasta')),
+        (bool) $valor('desde') => 'Desde el '.$fechaCorta($valor('desde')),
+        (bool) $valor('hasta') => 'Hasta el '.$fechaCorta($valor('hasta')),
+        default => 'Todos los días',
+    };
 @endphp
-<!DOCTYPE html>
-<html lang="es">
-<head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Historial de Asistencia</title>
-    <link rel="stylesheet" href="{{ asset('css/styles4.css') }}" />
-    <link rel="icon" href="{{ asset('favicon.ico') }}" type="image/x-icon">
-    <meta name="csrf-token" content="{{ csrf_token() }}">
-</head>
-<body>
-    <header>
-        <h1 class="page-title">Historial de Asistencia</h1>
-    </header>
 
-
-    <main>
-        <section class="search-section">
-            <a href="{{ route('inicio') }}" class="back-button">
-                ← Volver
-                <svg xmlns="http://www.w3.org/2000/svg" class="icon-house" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                        d="M3 9l9-7 9 7v11a2 2 0 01-2 2H5a2 2 0 01-2-2z"/>
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                        d="M9 22V12h6v10"/>
-                </svg>
-            </a>
-            
-            <div class="search-group">
-                <select id="empresa-filter" class="filter-select">
-                    <option value="">-- Todas las Empresas --</option>
-                    @foreach($empresas as $empresa)
-                        <option value="{{ $empresa->id }}">{{ $empresa->nombre }}</option>
-                    @endforeach
-                </select>
-
-
-                <input type="text" id="search-bar" class="search-bar" placeholder="Buscar trabajador por RUT..." />
-            </div>
-        </section>
-
-
-        {{-- ✅ SECCIÓN COMPLETA SOLO VISIBLE PARA ADMIN --}}
-        @if(auth()->user()->isAdmin())
-            <section class="descarga-section">
-                <div class="botones-contenedor">
-                    <button 
-                        id="btn-descargar-completo" 
-                        data-base-url="{{ route('historial.excel', ['turno' => 'todos']) }}"
-                        data-tipo="completo">
-                        Descargar Registro Completo
-                    </button>
-                    <button 
-                        id="btn-descargar-bruto" 
-                        data-base-url="{{ route('historial.excel', ['turno' => 'bruto']) }}"
-                        data-tipo="bruto">
-                        Descargar Registro Bruto
-                    </button>
-                    
-                    {{-- ===== BOTÓN MODIFICADO CON NUEVA ESTRUCTURA E ÍCONOS ===== --}}
-                    <button class="boton-ver-tabla" onclick="window.location.href='{{ route('tabla.asistencias.index') }}'">
-                        <span class="tabla-icon-wrapper">
-                            <svg class="tabla-icon" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                <path stroke-linecap="round" stroke-linejoin="round" d="M3.375 19.5h17.25m-17.25 0a1.125 1.125 0 0 1-1.125-1.125V5.625c0-.621.504-1.125 1.125-1.125h17.25c.621 0 1.125.504 1.125 1.125v12.75c0 .621-.504 1.125-1.125 1.125M3.375 19.5h17.25m-17.25 0v-4.5m17.25 4.5v-4.5m0 0H3.375m0 0h17.25m-17.25 0V9.75h17.25V15M3.375 9.75v-4.5m17.25 4.5v-4.5m0 0H3.375" />
-                            </svg>
-                        </span>
-                        <span class="tabla-text">Ver Tabla de Asistencias</span>
-                        <svg class="flecha-icon" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                          <path stroke-linecap="round" stroke-linejoin="round" d="M13.5 4.5 21 12m0 0-7.5 7.5M21 12H3" />
-                        </svg>
-                    </button>
-                    {{-- ===== FIN DEL BOTÓN MODIFICADO ===== --}}
-                </div>
-                <button class="boton-eliminar-registros" id="btn-abrir-eliminar-asistencia">Eliminar TODOS Los Registros</button>
-            </section>
-        @endif
-
-
-        <section class="profiles-section" id="profiles-container">
-            @foreach($trabajadores as $trabajador)
-                <div class="profile-card" data-rut="{{ $trabajador->rut }}" data-empresa-id="{{ $trabajador->empresa_id }}">
-                    <h2>{{ $trabajador->nombres }} {{ $trabajador->apellidos }}</h2>
-                    <p><strong>Empresa:</strong> {{ $trabajador->empresa->nombre ?? 'Sin Asignar' }}</p>
-                    <p><strong>RUT:</strong> {{ $trabajador->rut }}</p>
-                    <p><strong>Turno:</strong> {{ ucfirst($trabajador->turno) }}</p>
-                    <button class="view-button" onclick="verDetalles('{{ $trabajador->rut }}')">Ver</button>
-                    <button class="view-button" onclick="abrirModalCalcular('{{ $trabajador->rut }}')">Calcular Asistencia</button>
-                </div>
-            @endforeach
-        </section>
-    </main>
-
-
-    <div class="modal" id="details-modal">
-        <div class="modal-content">
-            <div class="modal-header">
-                <h2>Detalles del Trabajador</h2>
-                <button class="close" onclick="cerrarModal()">×</button>
-            </div>
-            <div class="modal-body">
-                <div id="filtros-detalle">
-                    <label for="anio-select-detalle">Año:</label>
-                    <select id="anio-select-detalle" name="anio">
-                        <option value="">Todos</option>
-                        @for($year = 2025; $year <= 2030; $year++)
-                            <option value="{{ $year }}">{{ $year }}</option>
-                        @endfor
-                    </select>
-
-
-                    <label for="mes-select-detalle">Mes:</label>
-                    <select id="mes-select-detalle" name="mes">
-                        <option value="">Todos</option>
-                        @for($m = 1; $m <= 12; $m++)
-                            <option value="{{ $m }}">{{ ucfirst(\Carbon\Carbon::create()->month($m)->translatedFormat('F')) }}</option>
-                        @endfor
-                    </select>
-
-
-                    <label for="dia-select-detalle">Día:</label>
-                    <select id="dia-select-detalle" name="dia">
-                        <option value="">Todos</option>
-                        @for($d = 1; $d <= 31; $d++)
-                            <option value="{{ $d }}">{{ $d }}</option>
-                        @endfor
-                    </select>
-
-
-                    <button type="button" id="btn-filtrar-detalle">Filtrar</button>
-                </div>
-                <div id="modal-content-details"></div>
-            </div>
-        </div>
+@section('contenido')
+<div class="historial">
+    <div class="tope">
+        <h1>Historial</h1>
+        @if($admin)<button type="button" class="b" data-abrir="dialogo-excel" aria-label="Descargar Excel"><span class="solo-pc">Descargar</span>Excel</button>@endif
     </div>
+    @if($errors->any())<p class="vacio error" role="alert">{{ implode(' ', $errors->all()) }}</p>@endif
 
-
-    <div class="modal" id="calcular-modal">
-        <div class="modal-content">
-            <div class="modal-header">
-                <h2>Calcular Asistencia</h2>
-                <button class="close" onclick="cerrarModalCalcular()">×</button>
-            </div>
-            <form id="calcular-form">
-                <div class="modal-body">
-                    <div class="form-group">
-                        <label for="fecha-inicio">Fecha de Inicio:</label>
-                        <input type="date" id="fecha-inicio" name="fecha_inicio" required>
-                    </div>
-                    <div class="form-group">
-                        <label for="fecha-fin">Fecha de Fin:</label>
-                        <input type="date" id="fecha-fin" name="fecha_fin" required>
-                    </div>
-                    <div id="resultado-calculo"></div>
-                </div>
-                <div class="modal-footer">
-                    <button type="button" class="modal-button" onclick="enviarCalculo()">Calcular</button>
-                </div>
-            </form>
+    <form method="GET" action="{{ route('historial.index') }}" class="buscar">
+        <div class="con-lupa">
+            <input type="search" name="rut" maxlength="60" value="{{ $valor('rut') }}" placeholder="Nombre o RUT" aria-label="Buscar por nombre o RUT" autocomplete="off" enterkeyhint="search">
+            <button type="submit" aria-label="Buscar"><x-icono nombre="buscar"/></button>
         </div>
-    </div>
+        <button type="button" class="b claro" data-abrir="dialogo-filtros">Filtros</button>
+    </form>
 
-
-    {{-- ✅ MODAL DE ELIMINACIÓN SOLO PARA ADMIN --}}
-    @if(auth()->user()->isAdmin())
-        <div id="modal-eliminar-asistencia" class="modal-eliminar">
-            <div class="modal-content-eliminar">
-                <span class="close-eliminar close-eliminar-asistencia">&times;</span>
-                <h2>Eliminar Todos los Registros</h2>
-                <p>Para eliminar por completo los registros, escriba <strong>ELIMINAR</strong> a continuación:</p>
-                <input type="password" id="confirmacion-eliminar-asistencia" class="input-eliminar" placeholder="Clave">
-                <div class="botones-modal-eliminar">
-                    <button id="btn-confirmar-eliminar-asistencia" class="boton-eliminar-modal">Descargar y Eliminar</button>
-                    <button class="boton-cancelar-modal" id="btn-cancelar-eliminar-asistencia">Cancelar</button>
-                </div>
+    @if($dia !== null)
+        <nav class="semana" aria-label="Día">
+            <a class="mover" href="{{ $irA($dias->first()['dia']->subDay()) }}" aria-label="Días anteriores"><x-icono nombre="antes"/></a>
+            <div class="dias">
+                @foreach($dias as $d)
+                    <a href="{{ $con(['desde' => $d['fecha'], 'hasta' => $d['fecha']]) }}" @if($dia === $d['fecha']) aria-current="date" @endif
+                        aria-label="{{ $d['dia']->isoFormat('dddd D [de] MMMM') }}{{ $d['pendiente'] ? ', con jornadas por resolver' : '' }}">
+                        {{ $d['fecha'] === $ahora->toDateString() ? 'Hoy' : ucfirst(rtrim($d['dia']->isoFormat('ddd'), '.')) }}<span class="num">{{ $d['dia']->day }}</span>@if($d['pendiente'])<span class="punto"></span>@endif</a>
+                @endforeach
             </div>
-        </div>
+            @if($enHoy)<span class="mover"></span>@else<a class="mover" href="{{ $irA($dias->last()['dia']->addDays(7)) }}" aria-label="Días siguientes"><x-icono nombre="despues"/></a>@endif
+        </nav>
     @endif
 
+    <div class="resumen">
+        <h2>{{ $titulo }}</h2>
+        <p>{{ $totales['jornadas'] === 1 ? '1 jornada' : $totales['jornadas'].' jornadas' }}@if($totales['horas_extra'] > 0), {{ $totales['horas_extra'] === 1 ? '1 hora extra' : $totales['horas_extra'].' horas extra' }}@endif
+            @if($totales['por_resolver'] > 0 && $valor('estado') !== 'por_resolver')<a class="alerta" href="{{ $con(['estado' => 'por_resolver']) }}">{{ $totales['por_resolver'] }} por resolver</a>@endif</p>
+        @if($activos || $dia === null)
+            <p class="activos">@if($activos)<span>Viendo {{ implode(', ', $activos) }}</span>@endif <a href="{{ route('historial.index', $dia ? ['desde' => $dia, 'hasta' => $dia] : []) }}">{{ $dia ? 'Quitar filtros' : 'Volver a ver por día' }}</a></p>
+        @endif
+    </div>
 
-    <script src="{{ asset('js/funciones_historial.js') }}"></script>
-</body>
-</html>
+    @if($jornadas->isEmpty())
+        <p class="vacio">No hay jornadas con estos filtros. <a href="{{ route('historial.index') }}">Ver el último día con asistencia</a></p>
+    @else
+        <div class="jornadas">
+            @foreach($jornadas as $jornada)
+                @php
+                    $estado = $jornada->estado($ahora);
+                    $persona = $jornada->trabajador->nombre_completo;
+                    $final = $jornada->horas_extra > 0 ? $jornada->extra_at : $jornada->salida_at;
+                    $nota = match (true) {
+                        $estado->value === 'por_revisar' => 'Extra por revisar',
+                        $estado->value === 'incompleta' => 'Falta la salida',
+                        $estado->value === 'en_curso' => 'Trabajando ahora',
+                        $jornada->horas_extra > 0 => $jornada->horas_extra === 1 ? '1 hora extra' : $jornada->horas_extra.' horas extra',
+                        default => '',
+                    };
+                    $corregidos = $jornada->correcciones->pluck('campo');
+                @endphp
+                <details class="jornada">
+                    <summary>
+                        <span class="quien"><b>{{ $persona }}</b><span class="suave">@if($dia === null){{ ucfirst(str_replace('.', '', $jornada->fecha->locale('es')->isoFormat('ddd D/MM'))) }}, @endif{{ $jornada->turno->nombre }}</span></span>
+                        <span class="marcas"><b class="num">{{ $jornada->ingreso_at?->format('H:i') }}{{ $final ? ' a '.$final->format('H:i') : '' }}</b>@if($nota)<span class="{{ in_array($estado->value, ['incompleta', 'por_revisar']) ? 'alerta' : 'suave' }}">{{ $nota }}</span>@endif</span>
+                    </summary>
+                    <div class="detalle">
+                        <div><x-franja-jornada :eje="$eje" :jornada="$jornada" :ahora="$ahora"/><x-horas :eje="$eje"/></div>
+                        <dl class="tiempos">
+                            @foreach([['ingreso', 'Ingreso', $jornada->ingreso_at], ['salida', 'Salida', $jornada->salida_at], ['horas_extras', 'Extra', $jornada->extra_at]] as [$campo, $nombre, $hora])
+                                <div><dt>{{ $nombre }}</dt><dd><span class="num">{{ $hora?->format('H:i') ?? '–' }}</span>
+                                    @if($hora)<small>{{ $corregidos->contains($campo) ? 'Corregido' : $jornada->marcas->where('tipo.value', $campo)->last()?->origen->etiqueta() }}</small>@endif</dd></div>
+                            @endforeach
+                        </dl>
+                        <div class="campos" style="gap:8px;align-content:start">
+                            <p>RUT {{ $jornada->trabajador->rut }}<br>{{ $jornada->empresa->nombre }}, turno del {{ $jornada->fecha->format('d/m/Y') }}</p>
+                            @if(trim((string) $jornada->nota) !== '')<p class="nota">{{ trim($jornada->nota) }}</p>@endif
+                            @foreach($jornada->correcciones as $c)
+                                <p>{{ $nombresCampo[$c->campo] ?? $c->campo }}: {{ $c->valor_anterior?->format('d/m H:i') ?? 'sin hora' }} cambió a {{ $c->valor_nuevo?->format('d/m H:i') ?? 'sin hora' }}. Motivo: {{ $c->motivo }}. Por {{ $c->usuario }}.</p>
+                            @endforeach
+                            @if($admin)
+                                <div><button type="button" class="b claro" data-corregir="{{ json_encode([
+                                    'id' => $jornada->id, 'persona' => $persona, 'dia' => $jornada->fecha->format('d/m/Y'),
+                                    'ingreso' => $jornada->ingreso_at?->format('Y-m-d\TH:i') ?? '',
+                                    'salida' => $jornada->salida_at?->format('Y-m-d\TH:i') ?? '',
+                                    'extra' => $jornada->extra_at?->format('Y-m-d\TH:i') ?? '',
+                                    'tieneExtras' => $jornada->extras_hasta !== null,
+                                ]) }}">Corregir</button></div>
+                            @endif
+                        </div>
+                    </div>
+                </details>
+            @endforeach
+        </div>
+        @if($jornadas->hasPages())
+            <nav class="paginas" aria-label="Páginas">
+                @if($jornadas->onFirstPage())<span></span>@else<a class="b claro" href="{{ $jornadas->previousPageUrl() }}">Anterior</a>@endif
+                <span>Página {{ $jornadas->currentPage() }} de {{ $jornadas->lastPage() }}</span>
+                @if($jornadas->hasMorePages())<a class="b claro" href="{{ $jornadas->nextPageUrl() }}">Siguiente</a>@else<span></span>@endif
+            </nav>
+        @endif
+    @endif
+
+    <dialog id="dialogo-filtros">
+        <h2>Filtros</h2>
+        <form method="GET" action="{{ route('historial.index') }}" class="campos">
+            <input type="hidden" name="todos" value="1">
+            @if($valor('rut'))<input type="hidden" name="rut" value="{{ $valor('rut') }}">@endif
+            <label>Empresa
+                <select name="empresa_id">
+                    <option value="">Todas</option>
+                    @foreach($empresas as $empresa)<option value="{{ $empresa->id }}" @selected($valor('empresa_id') == $empresa->id)>{{ $empresa->nombre }}</option>@endforeach
+                </select>
+            </label>
+            <label>Turno
+                <select name="turno_id">
+                    <option value="">Todos</option>
+                    @foreach($empresas as $empresa)
+                        <optgroup label="{{ $empresa->nombre }}">@foreach($empresa->turnos as $turno)<option value="{{ $turno->id }}" @selected($valor('turno_id') == $turno->id)>{{ $empresa->nombre }}: {{ $turno->nombre }}</option>@endforeach</optgroup>
+                    @endforeach
+                </select>
+            </label>
+            <label>Estado
+                <select name="estado">
+                    <option value="">Todos</option>
+                    <option value="por_resolver" @selected($valor('estado') === 'por_resolver')>Por resolver</option>
+                    @foreach($estados as $estado)<option value="{{ $estado->value }}" @selected($valor('estado') === $estado->value)>{{ $estado->etiqueta() }}</option>@endforeach
+                </select>
+            </label>
+            <div class="dos">
+                <label>Desde <input type="date" name="desde" value="{{ $valor('desde') }}"></label>
+                <label>Hasta <input type="date" name="hasta" value="{{ $valor('hasta') }}"></label>
+            </div>
+            <p class="suave">Sin fechas se ven todos los días.</p>
+            <div class="guardar"><button type="submit" class="b">Ver resultados</button><button type="button" class="b claro" data-cerrar>Cancelar</button></div>
+        </form>
+    </dialog>
+
+    @if($admin)
+        <details class="limpieza desplegable">
+            <summary>Respaldo y limpieza</summary>
+            <p class="suave" style="margin-bottom:12px">Descarga el respaldo antes de eliminar. Personas, empresas y turnos se conservan.</p>
+            <div class="botones">
+                <a class="b claro" href="{{ route('historial.backup') }}">Descargar respaldo completo</a>
+                <button type="button" class="b peligro" data-abrir="dialogo-eliminar">Eliminar todo</button>
+            </div>
+        </details>
+
+        <dialog id="dialogo-excel">
+            <h2>Descargar Excel</h2>
+            <form method="GET" action="{{ route('historial.excel') }}" id="form-excel" class="campos">
+                @foreach(['rut', 'empresa_id', 'turno_id', 'estado'] as $campo)@if($valor($campo) !== '')<input type="hidden" name="{{ $campo }}" value="{{ $valor($campo) }}">@endif @endforeach
+                <p>{{ $valor('rut') ? 'Jornadas de «'.$valor('rut').'»' : 'Todas las personas' }}, {{ $empresaElegida ? $empresaElegida->nombre : 'todas las empresas' }}{{ $valor('turno_id') || $valor('estado') ? ', con los filtros de la pantalla' : '' }}.</p>
+                <div class="filtros" style="padding:0;flex-wrap:wrap">
+                    @foreach(['hoy' => 'Hoy', 'semana' => 'Esta semana', 'mes' => 'Este mes', 'mes-pasado' => 'Mes pasado', 'todo' => 'Todo'] as $clave => $texto)<button type="button" data-rango="{{ $clave }}" aria-pressed="false">{{ $texto }}</button>@endforeach
+                </div>
+                <div class="dos">
+                    <label>Desde <input type="date" name="desde" value="{{ $valor('desde') }}"></label>
+                    <label>Hasta <input type="date" name="hasta" value="{{ $valor('hasta') }}"></label>
+                </div>
+                <div class="guardar"><button type="submit" class="b">Descargar Excel</button><button type="button" class="b claro" data-cerrar>Cancelar</button></div>
+            </form>
+        </dialog>
+
+        <dialog id="dialogo-corregir">
+            <h2>Corregir jornada</h2>
+            <p class="suave" id="corregir-quien" style="margin-bottom:14px"></p>
+            <form id="form-corregir" class="campos">
+                <input type="hidden" name="id">
+                <label>Ingreso <input type="datetime-local" name="ingreso" required></label>
+                <label>Salida <input type="datetime-local" name="salida"></label>
+                <label id="campo-extra">Extra <input type="datetime-local" name="extra"></label>
+                <label>Motivo <input name="motivo" maxlength="500" required autocomplete="off"></label>
+                <label>Tu contraseña <input type="password" name="password" required autocomplete="current-password"></label>
+                <label class="casilla"><input type="checkbox" name="anular" value="1"> Anular esta jornada completa</label>
+                <p class="error" role="alert"></p>
+                <div class="guardar"><button type="submit" class="b">Guardar corrección</button><button type="button" class="b claro" data-cerrar>Cancelar</button></div>
+            </form>
+        </dialog>
+
+        <dialog id="dialogo-eliminar">
+            <h2>Eliminar todos los registros</h2>
+            <form id="form-eliminar" class="campos">
+                <p>Se borrarán todas las jornadas, marcas y correcciones. No se puede deshacer.</p>
+                <label>Escribe ELIMINAR para confirmar <input name="clave" required autocomplete="off"></label>
+                <p class="error" role="alert"></p>
+                <div class="guardar"><button type="submit" class="b peligro">Eliminar definitivamente</button><button type="button" class="b claro" data-cerrar>Cancelar</button></div>
+            </form>
+        </dialog>
+    @endif
+</div>
+@endsection
+
+@if($admin)
+    @push('scripts')<x-script nombre="historial"/>@endpush
+@endif

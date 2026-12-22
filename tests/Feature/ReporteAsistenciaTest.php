@@ -1,0 +1,183 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Asistencia\OrigenMarca;
+use App\Asistencia\RegistrarMarca;
+use App\Asistencia\ReporteAsistencia;
+use App\Asistencia\TipoMarca;
+use App\Models\Jornada;
+use App\Models\Trabajador;
+use App\Models\Turno;
+use Carbon\CarbonImmutable;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use PhpOffice\PhpSpreadsheet\Cell\DataType;
+use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
+use Tests\Concerns\CreaAsistencia;
+use Tests\TestCase;
+
+class ReporteAsistenciaTest extends TestCase
+{
+    use CreaAsistencia, RefreshDatabase;
+
+    private Turno $noche;
+
+    private Trabajador $ana;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->noche = $this->crearTurnoNoche($this->crearEmpresa());
+        $this->ana = $this->crearTrabajador($this->noche);
+        CarbonImmutable::setTestNow($this->hora('2026-12-23 12:00'));
+    }
+
+    private function marcar(TipoMarca $tipo, string $hora, ?Trabajador $quien = null): Jornada
+    {
+        return app(RegistrarMarca::class)->registrar(($quien ?? $this->ana)->rut, $tipo, $this->hora($hora), OrigenMarca::Qr)->jornada;
+    }
+
+    private function noche(string $fecha, ?string $extra = null, ?Trabajador $quien = null): Jornada
+    {
+        $siguiente = CarbonImmutable::parse($fecha)->addDay()->toDateString();
+        $this->marcar(TipoMarca::Ingreso, "$fecha 17:05", $quien);
+        $j = $this->marcar(TipoMarca::Salida, "$siguiente 00:58", $quien);
+
+        return $extra ? $this->marcar(TipoMarca::Extra, "$siguiente $extra", $quien) : $j;
+    }
+
+    private function hoja(string $nombre, array $filtros = []): Worksheet
+    {
+        return app(ReporteAsistencia::class)->excel($filtros)->getSheetByName($nombre);
+    }
+
+    /** @return list<list<string>> Filas con el texto que ve la persona, sin encabezado. */
+    private function filas(Worksheet $hoja): array
+    {
+        return array_slice($hoja->toArray(formatData: true), 1);
+    }
+
+    public function test_tres_hojas(): void
+    {
+        $this->assertSame(
+            ['Cuenta de asistencias', 'Registro Bruto', 'Hoja Optimizada'],
+            app(ReporteAsistencia::class)->excel()->getSheetNames()
+        );
+    }
+
+    public function test_registro_bruto(): void
+    {
+        $this->noche('2026-12-21', '02:55');
+
+        $hoja = $this->hoja('Registro Bruto');
+        $this->assertSame(['Nombres', 'Apellidos', 'RUT', 'Empresa', 'Turno', 'Fecha Turno', 'H. Ingreso', 'H. Salida', 'H. Extras', 'Horas Extras', 'Estado'],
+            $hoja->toArray()[0]);
+        $this->assertSame([['Ana María', 'Soto Pérez', '12345678-5', 'Prize', 'Noche', '21/12/2026', '17:05', '00:58', '02:55', '2', 'Completa']], $this->filas($hoja));
+    }
+
+    public function test_resumen_suma_horas_por_mes(): void
+    {
+        $this->noche('2026-11-30', '01:55');
+        $this->noche('2026-12-20', '02:55');
+        $this->noche('2026-12-21', '01:55');
+        $this->crearTrabajador($this->noche, '11111111-1');
+
+        $filas = array_map(fn ($f) => array_slice($f, 2), $this->filas($this->hoja('Cuenta de asistencias')));
+        $this->assertEqualsCanonicalizing([
+            ['12345678-5', 'Prize', 'Noche', '2026', 'noviembre', '1', '1', '1'],
+            ['12345678-5', 'Prize', 'Noche', '2026', 'diciembre', '2', '2', '3'],
+            ['11111111-1', 'Prize', 'Noche', 'N/A', 'N/A', '0', '0', '0'],
+        ], $filas);
+    }
+
+    public function test_hoja_optimizada(): void
+    {
+        $this->marcar(TipoMarca::Ingreso, '2026-12-21 17:05');
+
+        $this->assertSame([['Ana María', 'Soto Pérez', '12345678-5', '21/12/2026', '1', '0', '0']], $this->filas($this->hoja('Hoja Optimizada')));
+    }
+
+    public function test_mil_cinco_jornadas_de_la_misma_fecha_sin_perder_ni_repetir(): void
+    {
+        $horario = $this->noche->horarioPara('2026-12-21');
+        $trabajadores = $jornadas = [];
+        foreach (range(1, 1005) as $i) {
+            $trabajadores[] = ['id' => 1000 + $i, 'empresa_id' => $this->noche->empresa_id, 'turno_id' => $this->noche->id, 'nombres' => "N$i",
+                'apellidos' => 'X', 'rut' => (10000000 + $i).'-0', 'fecha_ingreso' => '2026-12-01'];
+            $jornadas[] = ['trabajador_id' => 1000 + $i, 'empresa_id' => $this->noche->empresa_id, 'turno_id' => $this->noche->id, 'fecha' => '2026-12-21',
+                'inicio_programado' => $horario->inicio->utc()->toDateTimeString(), 'fin_programado' => $horario->fin->utc()->toDateTimeString(),
+                'cierra_at' => $horario->ventanaTotal()->hasta->utc()->toDateTimeString(), 'tolerancia_min' => 30, 'margen_extra_min' => 10,
+                'ingreso_at' => $horario->inicio->utc()->toDateTimeString()];
+        }
+        foreach (array_chunk($trabajadores, 200) as $lote) {
+            DB::table('trabajadores')->insert($lote);
+        }
+        foreach (array_chunk($jornadas, 200) as $lote) {
+            DB::table('jornadas')->insert($lote);
+        }
+
+        $ruts = array_column($this->filas($this->hoja('Registro Bruto')), 2);
+        $this->assertCount(1005, $ruts);
+        $this->assertCount(1005, array_unique($ruts));
+    }
+
+    public function test_sin_jornadas_genera_el_archivo_con_un_aviso(): void
+    {
+        $this->assertSame('No hay registros de asistencia para mostrar.', $this->hoja('Registro Bruto')->getCell('A2')->getValue());
+    }
+
+    public function test_un_nombre_que_parece_formula_queda_como_texto(): void
+    {
+        $this->ana->update(['nombres' => '=1+1']);
+        $this->noche('2026-12-21');
+
+        foreach (['Cuenta de asistencias', 'Registro Bruto', 'Hoja Optimizada'] as $nombre) {
+            $celda = $this->hoja($nombre)->getCell('A2');
+            $this->assertSame(['=1+1', DataType::TYPE_STRING], [$celda->getValue(), $celda->getDataType()], $nombre);
+        }
+    }
+
+    public function test_filtros(): void
+    {
+        $luis = $this->crearTrabajador($this->crearTurnoNoche($this->crearEmpresa('Otra')), '11111111-1');
+        $this->noche('2026-12-20');
+        $this->noche('2026-12-21', quien: $luis);
+
+        $ruts = fn (array $f) => app(ReporteAsistencia::class)->consulta($f)->get()->map(fn (Jornada $j) => $j->trabajador->rut)->all();
+        $this->assertSame(['11111111-1', '12345678-5'], $ruts([]));
+        $this->assertSame(['12345678-5'], $ruts(['empresa_id' => $this->noche->empresa_id]));
+        $this->assertSame(['12345678-5'], $ruts(['turno_id' => $this->noche->id]));
+        $this->assertSame(['12345678-5'], $ruts(['rut' => '12.345']));
+        $this->assertSame(['11111111-1'], $ruts(['desde' => '2026-12-21']));
+        $this->assertSame(['12345678-5'], $ruts(['hasta' => '2026-12-20']));
+        $this->assertCount(1, $this->filas($this->hoja('Registro Bruto', ['rut' => '1111'])));
+    }
+
+    public function test_filtro_por_estado_coincide_con_el_estado_mostrado(): void
+    {
+        $turno = fn (string $rut) => $this->crearTrabajador($this->noche, $rut);
+        $this->noche('2026-12-21');
+        $this->marcar(TipoMarca::Ingreso, '2026-12-21 17:00', $turno('11111111-1'));
+        $this->marcar(TipoMarca::Ingreso, '2026-12-22 17:00', $turno('22222222-2'));
+        $equivocado = $turno('33333333-3');
+        $this->marcar(TipoMarca::Ingreso, '2026-12-22 17:00', $equivocado);
+        $this->marcar(TipoMarca::Extra, '2026-12-23 00:45', $equivocado);
+        CarbonImmutable::setTestNow($ahora = $this->hora('2026-12-23 03:30'));
+
+        foreach (['completa' => '12345678-5', 'incompleta' => '11111111-1', 'en_curso' => '22222222-2', 'por_revisar' => '33333333-3'] as $estado => $rut) {
+            $j = app(ReporteAsistencia::class)->consulta(['estado' => $estado])->sole();
+            $this->assertSame([$rut, $estado], [$j->trabajador->rut, $j->estado($ahora)->value]);
+        }
+    }
+
+    public function test_busca_por_nombre_completo_en_cualquier_orden(): void
+    {
+        $this->noche('2026-12-21');
+
+        foreach (['Ana', 'Ana Soto', 'Ana María Soto Pérez', 'Soto Pérez, Ana María'] as $texto) {
+            $this->assertSame(1, app(ReporteAsistencia::class)->consulta(['rut' => $texto])->count(), $texto);
+        }
+        $this->assertSame(0, app(ReporteAsistencia::class)->consulta(['rut' => 'Ana Rojas'])->count());
+    }
+}

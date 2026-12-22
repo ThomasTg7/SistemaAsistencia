@@ -23,13 +23,16 @@ class Empresa extends Model
      */
     protected $fillable = ['nombre'];
 
+    protected $attributes = ['is_active' => true];
+
+    protected $casts = ['is_active' => 'boolean'];
+
     /**
-     * Get the shift configurations for the company.
-     * Una empresa tiene MUCHAS configuraciones de turno.
+     * Una empresa tiene MUCHOS turnos.
      */
     public function turnos()
     {
-        return $this->hasMany(ConfiguracionTurno::class, 'empresa_id');
+        return $this->hasMany(Turno::class, 'empresa_id');
     }
 
     /**

@@ -1,244 +1,158 @@
-// public/js/asistencia.js
+// Pantalla de marcaje.
+const NOMBRES = { ingreso: 'Ingreso', salida: 'Salida', horas_extras: 'Extra' };
+const visor = document.querySelector('.camara');
+const video = document.getElementById('camara');
+const resultado = document.getElementById('resultado');
+const acciones = document.getElementById('resultado-acciones');
 
-document.addEventListener('DOMContentLoaded', function() {
-    // Variables globales
-    const video = document.getElementById('camera-preview');
-    const overlay = document.getElementById('overlay');
-    const btnIngreso = document.getElementById('btn-ingreso');
-    const btnSalida = document.getElementById('btn-salida');
-    const btnHorasExtras = document.getElementById('btn-horas-extras');
-    const inputRut = document.getElementById('input-rut');
-    const btnSubmitRut = document.getElementById('btn-submit-rut');
-    const errorModal = document.getElementById('errorModal');
-    const errorMessage = document.getElementById('errorMessage');
-    const modalTitle = document.getElementById('modalTitle'); // Se obtiene el título del modal
-    const btnAceptarError = document.getElementById('btnAceptarError');
+let tipo = 'ingreso';
+let ocupado = false;          // Hay un envío en curso o un aviso que exige cerrarlo.
+let ultimoQr = null;
+let ultimoQrVisto = 0;
+let relojResultado;
 
-    let tipoRegistroActual = 'ingreso';
-    let escaneoActivo = false;
-    let stream = null;
-    let ultimoQREscaneado = null;
-    let tiempoUltimoEscaneo = 0;
+// ---- Tipo de marca: queda fijo el último elegido ----
+function elegirTipo(nuevo) {
+    tipo = nuevo;
+    ultimoQr = null;          // Cambiar de tipo permite pasar de nuevo la misma credencial.
+    visor.dataset.tipo = nuevo;
+    document.getElementById('modo').textContent = NOMBRES[nuevo];
+    document.getElementById('marcar-rut').textContent = `Marcar ${NOMBRES[nuevo].toLowerCase()}`;
+    document.querySelectorAll('.tipos button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.tipo === nuevo));
+    sessionStorage.setItem('tipoMarca', nuevo);
+}
+document.querySelectorAll('.tipos button').forEach((b) => b.addEventListener('click', () => elegirTipo(b.dataset.tipo)));
+elegirTipo(sessionStorage.getItem('tipoMarca') in NOMBRES ? sessionStorage.getItem('tipoMarca') : 'ingreso');
 
-    const csrfToken = document.querySelector('meta[name="csrf-token"]').getAttribute('content');
+// ---- Sonido: dos tonos agudos si se registró, uno grave si no ----
+let audio;
+document.addEventListener('pointerdown', () => {
+    try { audio ??= new AudioContext(); audio.resume(); } catch { /* Sin sonido también funciona. */ }
+});
+function sonar(exito) {
+    if (!audio) return;
+    (exito ? [[880, 0], [1320, .12]] : [[196, 0]]).forEach(([tono, espera]) => {
+        const oscilador = audio.createOscillator();
+        const volumen = audio.createGain();
+        oscilador.frequency.value = tono;
+        volumen.gain.value = .2;
+        oscilador.connect(volumen).connect(audio.destination);
+        oscilador.start(audio.currentTime + espera);
+        oscilador.stop(audio.currentTime + espera + (exito ? .1 : .4));
+    });
+}
 
-    // ============================
-    // Iniciar cámara
-    // ============================
-    async function iniciarCamara() {
-        try {
-            stream = await navigator.mediaDevices.getUserMedia({ 
-                video: { facingMode: 'environment' } 
-            });
-            video.srcObject = stream;
-            video.play();
-            escanearQR();
-        } catch (error) {
-            console.error('Error al acceder a la cámara:', error);
-            mostrarMensaje('No se pudo acceder a la cámara. Usa el ingreso manual.', 'error');
-        }
-    }
+// ---- Registro ----
+function mostrarResultado({ clase, titulo, persona = '', mensaje, fijo = false, sinCierre = false, sesionVencida = false }) {
+    clearTimeout(relojResultado);
+    resultado.dataset.clase = clase;
+    document.getElementById('resultado-titulo').textContent = titulo;
+    document.getElementById('resultado-persona').textContent = persona;
+    document.getElementById('resultado-mensaje').textContent = mensaje;
+    acciones.hidden = !fijo || sinCierre;
+    document.getElementById('resultado-sesion').hidden = !sesionVencida;
+    resultado.hidden = false;
+    if (clase !== 'espera') sonar(clase === 'exito');
+    if (!fijo) relojResultado = setTimeout(() => { resultado.hidden = true; }, 2500);
+}
 
-    // ============================
-    // Escanear código QR
-    // ============================
-    function escanearQR() {
-        if (!escaneoActivo) {
-            requestAnimationFrame(escanearQR);
-            return;
-        }
+async function registrar(rut, origen) {
+    if (ocupado) return;
+    ocupado = true;
+    // Con red lenta, mostrar que se está enviando para que nadie se retire antes.
+    const espera = setTimeout(() => mostrarResultado({ clase: 'espera', titulo: 'Registrando…', mensaje: 'Espera la confirmación.', fijo: true, sinCierre: true }), 500);
+    const r = await api('/registro-asistencia', 'POST', { rut, tipo, origen });
+    clearTimeout(espera);
+    ultimoQrVisto = Date.now();
 
-        const canvas = document.createElement('canvas');
-        const context = canvas.getContext('2d');
-
-        if (video.readyState === video.HAVE_ENOUGH_DATA) {
-            canvas.height = video.videoHeight;
-            canvas.width = video.videoWidth;
-            context.drawImage(video, 0, 0, canvas.width, canvas.height);
-
-            const imageData = context.getImageData(0, 0, canvas.width, canvas.height);
-            const code = jsQR(imageData.data, imageData.width, imageData.height);
-
-            if (code) {
-                const ahora = Date.now();
-                
-                if (code.data !== ultimoQREscaneado || (ahora - tiempoUltimoEscaneo) > 2000) {
-                    ultimoQREscaneado = code.data;
-                    tiempoUltimoEscaneo = ahora;
-                    escaneoActivo = false;
-                    
-                    overlay.textContent = 'QR Detectado';
-                    overlay.style.backgroundColor = 'rgba(0, 255, 0, 0.5)';
-                    overlay.classList.add('show-overlay');
-                    
-                    registrarAsistencia(code.data);
-                }
-            }
-        }
-
-        requestAnimationFrame(escanearQR);
-    }
-
-    // ============================
-    // Registrar asistencia vía AJAX
-    // ============================
-    function registrarAsistencia(rut) {
-        if (!rut) {
-            mostrarMensaje('RUT no válido', 'error');
-            reanudarEscaneo();
-            return;
-        }
-
-        fetch('/registro-asistencia', {
-            method: 'POST',
-            headers: {
-                'X-CSRF-TOKEN': csrfToken,
-                'Accept': 'application/json',
-                'Content-Type': 'application/json'
-            },
-            body: JSON.stringify({
-                rut: rut,
-                tipo: tipoRegistroActual
-            })
-        })
-        .then(response => {
-            if (response.status === 419) {
-                throw new Error('La sesión ha expirado. Por favor, recarga la página.');
-            }
-            return response.json().then(result => ({ ok: response.ok, result }));
-        })
-        .then(({ ok, result }) => {
-            if (ok) {
-                // ✅ CAMBIO: Pasamos el objeto 'result' completo a la función de feedback
-                mostrarMensaje(result, 'success');
-            } else {
-                mostrarMensaje(result.message, 'error');
-            }
-        })
-        .catch(error => {
-            console.error('Error:', error);
-            mostrarMensaje(error.message || 'Error al registrar asistencia', 'error');
+    if (r.ok) {
+        const { nombres, apellidos } = r.datos.data;
+        mostrarResultado({ clase: 'exito', titulo: 'Registrado', persona: `${nombres} ${apellidos}`, mensaje: r.datos.message });
+        agregarUltima(`${nombres} ${apellidos}`, `${NOMBRES[r.datos.data.tipo]} ${r.datos.data.hora}`);
+    } else if (r.estado === 422) {
+        mostrarResultado({ clase: 'rechazo', titulo: 'No corresponde', mensaje: r.datos.message });
+    } else {
+        // Sin red, sesión vencida o falla del servidor: queda fijo para que nadie crea que marcó.
+        ultimoQr = null;
+        return mostrarResultado({
+            clase: 'falla', titulo: r.sinRespuesta ? 'SIN CONFIRMAR' : 'NO REGISTRADO',
+            mensaje: r.sinRespuesta ? 'El servidor no respondió. Vuelve a marcar.' : r.datos.message, fijo: true, sesionVencida: r.sesionVencida,
         });
     }
-
-    // ============================
-    // Reanudar escaneo
-    // ============================
-    function reanudarEscaneo() {
-        overlay.textContent = 'Escaneando...';
-        overlay.style.backgroundColor = 'rgba(0, 0, 0, 0.5)';
-        overlay.classList.remove('show-overlay');
-        
-        ultimoQREscaneado = null;
-        
-        setTimeout(() => {
-            escaneoActivo = true;
-        }, 500);
-    }
-
-    // ============================
-    // Cambiar tipo de registro
-    // ============================
-    function cambiarTipoRegistro(tipo) {
-        tipoRegistroActual = tipo;
-
-        btnIngreso.classList.remove('selected');
-        btnSalida.classList.remove('selected');
-        btnHorasExtras.classList.remove('selected');
-
-        if (tipo === 'ingreso') btnIngreso.classList.add('selected');
-        else if (tipo === 'salida') btnSalida.classList.add('selected');
-        else if (tipo === 'horas_extras') btnHorasExtras.classList.add('selected');
-    }
-
-    // ============================
-    // Event Listeners
-    // ============================
-    btnIngreso.addEventListener('click', () => cambiarTipoRegistro('ingreso'));
-    btnSalida.addEventListener('click', () => cambiarTipoRegistro('salida'));
-    btnHorasExtras.addEventListener('click', () => cambiarTipoRegistro('horas_extras'));
-
-    btnSubmitRut.addEventListener('click', () => {
-        const rut = inputRut.value.trim();
-        if (rut) {
-            escaneoActivo = false;
-            registrarAsistencia(rut);
-            inputRut.value = '';
-        } else {
-            mostrarMensaje('Por favor, ingresa un RUT válido', 'error');
-        }
-    });
-
-    inputRut.addEventListener('keypress', (e) => {
-        if (e.key === 'Enter') {
-            btnSubmitRut.click();
-        }
-    });
-
-    btnAceptarError.addEventListener('click', () => {
-        errorModal.style.display = 'none';
-        reanudarEscaneo();
-    });
-
-    window.addEventListener('click', (event) => {
-        if (event.target === errorModal) {
-            errorModal.style.display = 'none';
-            reanudarEscaneo();
-        }
-    });
-
-    document.addEventListener('keydown', (event) => {
-        if (event.key === 'Escape' && errorModal.style.display === 'flex') {
-            errorModal.style.display = 'none';
-            reanudarEscaneo();
-        }
-    });
-
-    // ============================
-    // ✅ FUNCIÓN DE MENSAJES UNIFICADA Y MEJORADA
-    // ============================
-    function mostrarMensaje(response, type) {
-        const modalContent = errorModal.querySelector('.modal-error-content');
-        
-        if (type === 'success') {
-            modalTitle.textContent = 'REGISTRO EXITOSO';
-            modalTitle.style.color = 'var(--verde-principal)';
-            modalContent.style.borderColor = 'var(--verde-principal)';
-
-            if (typeof response === 'object' && response.data) {
-                const data = response.data;
-                errorMessage.innerHTML = `
-                    <div class="feedback-details">
-                        <p><strong>TIPO:</strong> ${data.tipo}</p>
-                        <p><strong>NOMBRES:</strong> ${data.nombres}</p>
-                        <p><strong>APELLIDOS:</strong> ${data.apellidos}</p>
-                        <p><strong>RUT:</strong> ${data.rut}</p>
-                    </div>
-                `;
-            } else {
-                errorMessage.innerHTML = `<p>${response}</p>`;
-            }
-        } else { // para 'error'
-            modalTitle.textContent = 'AVISO';
-            modalTitle.style.color = ''; // Vuelve al color por defecto (rojo)
-            modalContent.style.borderColor = '#f44336';
-            errorMessage.innerHTML = `<p>${response}</p>`;
-        }
-        
-        errorModal.style.display = 'flex';
-    }
-
-    // ============================
-    // Inicialización
-    // ============================
-    escaneoActivo = true;
-    iniciarCamara();
-    cambiarTipoRegistro('ingreso');
-
-    window.addEventListener('beforeunload', () => {
-        if (stream) {
-            stream.getTracks().forEach(track => track.stop());
-        }
-    });
+    ocupado = false;
+}
+document.getElementById('resultado-cerrar').addEventListener('click', () => {
+    resultado.hidden = true;
+    ocupado = false;
 });
 
+function agregarUltima(nombre, texto) {
+    const lista = document.getElementById('ultimas');
+    const fila = crear('li');
+    fila.append(crear('span', nombre), crear('span', texto, 'suave'));
+    lista.prepend(fila);
+    [...lista.children].slice(5).forEach((f) => f.remove());
+}
+
+// ---- RUT con teclado en pantalla ----
+const formRut = document.getElementById('form-rut');
+const campoRut = formRut.elements.rut;
+
+/** "123456785" se muestra como "12.345.678-5". */
+function escribirRut(texto) {
+    const limpio = texto.toUpperCase().replace(/[^0-9K]/g, '').slice(0, 9);
+    campoRut.value = limpio.length < 2 ? limpio : `${limpio.slice(0, -1).replace(/\B(?=(\d{3})+$)/g, '.')}-${limpio.slice(-1)}`;
+}
+campoRut.addEventListener('input', () => escribirRut(campoRut.value));
+formRut.addEventListener('click', (evento) => {
+    const tecla = evento.target.closest('[data-tecla]')?.dataset.tecla;
+    if (!tecla) return;
+    const actual = campoRut.value.replace(/[.-]/g, '');
+    escribirRut(tecla === 'borrar' ? actual.slice(0, -1) : actual + tecla);
+});
+document.querySelector('.abrir-rut').addEventListener('click', () => conTransicion(() => {
+    formRut.hidden = false;
+    document.body.classList.add('con-teclado');
+}));
+
+formRut.addEventListener('submit', async (evento) => {
+    evento.preventDefault();
+    const rut = campoRut.value.trim();
+    if (!rut || ocupado) return;
+    await registrar(rut, 'rut');
+    if (resultado.dataset.clase === 'exito') formRut.reset();
+});
+
+// ---- Cámara ----
+const lienzo = document.createElement('canvas');
+const pincel = lienzo.getContext('2d', { willReadFrequently: true });
+
+function leerQr() {
+    if (ocupado || video.readyState < video.HAVE_ENOUGH_DATA) return;
+    const escala = Math.min(1, 640 / video.videoWidth);
+    lienzo.width = video.videoWidth * escala;
+    lienzo.height = video.videoHeight * escala;
+    pincel.drawImage(video, 0, 0, lienzo.width, lienzo.height);
+    const imagen = pincel.getImageData(0, 0, lienzo.width, lienzo.height);
+    const codigo = jsQR(imagen.data, imagen.width, imagen.height)?.data;
+    if (!codigo) return;
+
+    // La misma credencial se reenvía solo si dejó de verse por 4 segundos.
+    const repetido = codigo === ultimoQr && Date.now() - ultimoQrVisto < 4000;
+    ultimoQr = codigo;
+    ultimoQrVisto = Date.now();
+    if (!repetido) registrar(codigo, 'qr');
+}
+
+async function abrirCamara() {
+    const mensaje = document.getElementById('camara-mensaje');
+    try {
+        if (typeof jsQR === 'undefined') throw new Error('Lector no disponible');
+        video.srcObject = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+        mensaje.textContent = 'Acerca el QR de la credencial';
+        setInterval(leerQr, 125);
+    } catch {
+        mensaje.textContent = 'No se pudo abrir la cámara. Puedes marcar con RUT.';
+    }
+}
+abrirCamara();

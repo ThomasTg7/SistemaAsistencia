@@ -1,0 +1,239 @@
+<?php
+
+namespace App\Asistencia;
+
+use App\Models\Jornada;
+use App\Models\Trabajador;
+use App\Support\Rut;
+use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
+
+/** Registra una marca: elige la jornada, valida ventana y orden, y guarda. */
+final class RegistrarMarca
+{
+    /**
+     * $fechaForzada indica la jornada en un registro manual fuera de ventana, y exige $motivo.
+     *
+     * @throws MarcaRechazada
+     */
+    public function registrar(
+        string $rut,
+        TipoMarca $tipo,
+        CarbonImmutable $momento,
+        OrigenMarca $origen,
+        ?string $usuario = null,
+        ?string $fechaForzada = null,
+        ?string $motivo = null,
+    ): ResultadoMarca {
+        $momento = $momento->setTimezone(VentanaTurno::ZONA);
+
+        return DB::transaction(function () use ($rut, $tipo, $momento, $origen, $usuario, $fechaForzada, $motivo) {
+            // El bloqueo pone en fila dos lecturas simultáneas de la misma persona.
+            $trabajador = Trabajador::where('rut', Rut::normalizar($rut))->lockForUpdate()->first()
+                ?? throw new MarcaRechazada('Trabajador no encontrado.');
+
+            if (! $trabajador->empresa->is_active) {
+                throw new MarcaRechazada('La empresa está desactivada.');
+            }
+
+            $jornada = $fechaForzada === null
+                ? $this->elegirJornada($trabajador, $tipo, $momento)
+                : $this->jornadaForzada($trabajador, $momento, $fechaForzada, $motivo);
+
+            $salidaAutomatica = $this->aplicar($jornada, $tipo, $momento);
+
+            if ($fechaForzada !== null) {
+                $jornada->nota = trim($jornada->nota."\nRegistro manual: ".trim($motivo));
+            }
+            $jornada->save();
+
+            if ($salidaAutomatica) {
+                $this->guardarMarca($jornada, TipoMarca::Salida, $jornada->salida_at, OrigenMarca::Automatica, null);
+            }
+            $this->guardarMarca($jornada, $tipo, $momento, $origen, $usuario);
+
+            return new ResultadoMarca($jornada, $tipo, $salidaAutomatica, $this->mensaje($jornada, $tipo, $momento, $salidaAutomatica));
+        });
+    }
+
+    private function elegirJornada(Trabajador $trabajador, TipoMarca $tipo, CarbonImmutable $momento): Jornada
+    {
+        $posibles = collect([$momento->subDay(), $momento])
+            ->map(fn (CarbonImmutable $dia) => $this->jornadaDe($trabajador, $dia->toDateString()))
+            // Un turno que empieza a medianoche abre su ventana el día anterior.
+            ->push($this->jornadaAbiertaDe($trabajador, $momento->addDay()->toDateString(), $momento))
+            ->filter()
+            ->values();
+
+        if ($posibles->isEmpty()) {
+            throw new MarcaRechazada('Trabajador sin turno asignado.');
+        }
+
+        $abiertas = $posibles->filter(fn (Jornada $j) => $j->horario()->ventana($tipo)?->contiene($momento) ?? false);
+
+        if ($abiertas->isEmpty()) {
+            $this->rechazarPorHorario($posibles->first(
+                fn (Jornada $j) => $j->horario()->ventanaTotal()->contiene($momento),
+                $posibles->last()
+            ), $tipo);
+        }
+
+        // Con dos ventanas abiertas: Ingreso abre la más reciente; Salida y Extra cierran la más antigua.
+        return $tipo === TipoMarca::Ingreso
+            ? $abiertas->last(fn (Jornada $j) => $j->ingreso_at === null, $abiertas->last())
+            : $abiertas->first(
+                fn (Jornada $j) => $j->ingreso_at !== null && $this->horaDe($j, $tipo) === null,
+                fn () => $abiertas->first(fn (Jornada $j) => $j->ingreso_at !== null, $abiertas->last())
+            );
+    }
+
+    private function jornadaAbiertaDe(Trabajador $trabajador, string $fecha, CarbonImmutable $momento): ?Jornada
+    {
+        $jornada = $this->jornadaDe($trabajador, $fecha);
+
+        return $jornada?->horario()->ventanaTotal()->contiene($momento) ? $jornada : null;
+    }
+
+    private function jornadaForzada(Trabajador $trabajador, CarbonImmutable $momento, string $fecha, ?string $motivo): Jornada
+    {
+        if (trim((string) $motivo) === '') {
+            throw new MarcaRechazada('Escribe un motivo.');
+        }
+
+        $jornada = $this->jornadaDe($trabajador, $fecha)
+            ?? throw new MarcaRechazada('Trabajador sin turno asignado.');
+        $jornada->exigirHoraCercana($momento);
+
+        return $jornada;
+    }
+
+    /** Jornada guardada de esa fecha o una nueva sin guardar; null si no hay turno. */
+    private function jornadaDe(Trabajador $trabajador, string $fecha): ?Jornada
+    {
+        $existente = $trabajador->jornadas()->where('fecha', $fecha)->whereNotNull('ingreso_at')->first();
+        if ($existente) {
+            return $existente;
+        }
+
+        $turno = TurnoVigente::para($trabajador, $fecha);
+        if ($turno === null) {
+            return null;
+        }
+
+        // Una jornada anulada se reutiliza con el horario vigente.
+        $jornada = $trabajador->jornadas()->where('fecha', $fecha)->where('turno_id', $turno->id)->first()
+            ?? new Jornada(['trabajador_id' => $trabajador->id]);
+        $jornada->aplicarHorario($turno, $fecha);
+
+        return $jornada;
+    }
+
+    /** Valida el orden y escribe la hora. Devuelve true si completó la salida. */
+    private function aplicar(Jornada $jornada, TipoMarca $tipo, CarbonImmutable $momento): bool
+    {
+        if ($tipo !== TipoMarca::Ingreso && $jornada->ingreso_at === null) {
+            throw new MarcaRechazada('Falta marcar ingreso.');
+        }
+
+        // Quien pulsó Extra antes de tiempo (0 horas) puede corregirlo marcando otra vez.
+        $extraPrematura = $jornada->extra_at !== null && $jornada->horas_extra === 0;
+
+        switch ($tipo) {
+            case TipoMarca::Ingreso:
+                $this->rechazarRepetida($jornada->ingreso_at, 'ingreso');
+                $jornada->ingreso_at = $momento;
+
+                return false;
+
+            case TipoMarca::Salida:
+                if (! ($jornada->salida_automatica && $extraPrematura)) {
+                    $this->rechazarRepetida($jornada->salida_at, 'salida');
+                }
+                if ($momento < $jornada->ingreso_at) {
+                    throw new MarcaRechazada('La salida no puede ser anterior al ingreso.');
+                }
+                $jornada->salida_at = $momento;
+                $jornada->salida_automatica = false;
+
+                return false;
+
+            case TipoMarca::Extra:
+                if ($jornada->extras_hasta === null) {
+                    throw new MarcaRechazada('Este turno no tiene horas extra.');
+                }
+                if (! $extraPrematura) {
+                    $this->rechazarRepetida($jornada->extra_at, 'horas extra');
+                }
+                $jornada->extra_at = $momento;
+                $jornada->horas_extra = CalculadoraExtras::horas($jornada->horario(), $momento);
+                $jornada->por_revisar = $jornada->horas_extra === 0;
+
+                if ($jornada->salida_at !== null) {
+                    return false;
+                }
+                $jornada->salida_at = $jornada->fin_programado->max($jornada->ingreso_at);
+                $jornada->salida_automatica = true;
+
+                return true;
+        }
+    }
+
+    private function rechazarRepetida(?CarbonImmutable $anterior, string $nombre): void
+    {
+        if ($anterior !== null) {
+            throw new MarcaRechazada("Ya marcó {$nombre} a las {$anterior->format('H:i')}.");
+        }
+    }
+
+    private function rechazarPorHorario(Jornada $jornada, TipoMarca $tipo): never
+    {
+        $ventana = $jornada->horario()->ventana($tipo)
+            ?? throw new MarcaRechazada('Este turno no tiene horas extra.');
+
+        $nombre = match ($tipo) {
+            TipoMarca::Ingreso => 'Ingreso permitido',
+            TipoMarca::Salida => 'Salida permitida',
+            TipoMarca::Extra => 'Extra permitida',
+        };
+
+        throw new MarcaRechazada(
+            "Fuera de horario. {$nombre} de {$ventana->desde->format('H:i')} a {$ventana->hasta->format('H:i')}.",
+            fueraDeVentana: true,
+        );
+    }
+
+    private function horaDe(Jornada $jornada, TipoMarca $tipo): ?CarbonImmutable
+    {
+        return match ($tipo) {
+            TipoMarca::Ingreso => $jornada->ingreso_at,
+            TipoMarca::Salida => $jornada->salida_at,
+            TipoMarca::Extra => $jornada->extra_at,
+        };
+    }
+
+    private function guardarMarca(Jornada $jornada, TipoMarca $tipo, CarbonImmutable $hora, OrigenMarca $origen, ?string $usuario): void
+    {
+        $jornada->marcas()->create([
+            'trabajador_id' => $jornada->trabajador_id,
+            'tipo' => $tipo,
+            'marcada_at' => $hora,
+            'origen' => $origen,
+            'usuario' => $usuario,
+        ]);
+    }
+
+    private function mensaje(Jornada $jornada, TipoMarca $tipo, CarbonImmutable $momento, bool $salidaAutomatica): string
+    {
+        if ($tipo !== TipoMarca::Extra) {
+            $nombre = $tipo === TipoMarca::Ingreso ? 'Ingreso registrado' : 'Salida registrada';
+
+            return "{$nombre} a las {$momento->format('H:i')}.";
+        }
+
+        $horas = $jornada->horas_extra === 1 ? '1 hora' : "{$jornada->horas_extra} horas";
+
+        return "Extra registrada: {$horas}."
+            .($salidaAutomatica ? " Salida completada a las {$jornada->salida_at->format('H:i')}." : '')
+            .($jornada->por_revisar ? ' Queda por revisar.' : '');
+    }
+}

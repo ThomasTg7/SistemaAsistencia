@@ -10,11 +10,14 @@ class Usuario extends Authenticatable
     use Notifiable;
 
     protected $table = 'usuarios';
+
     public $timestamps = false;
 
     // ✅ ESTAS 3 LÍNEAS SON CRÍTICAS
     protected $primaryKey = 'usuario';
+
     public $incrementing = false;
+
     protected $keyType = 'string';
 
     protected $fillable = [

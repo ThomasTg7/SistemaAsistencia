@@ -22,3 +22,6 @@
 Homestead.json
 Homestead.yaml
 Thumbs.db
+/bootstrap/cache/*.php
+.env.local
+/public/qrcodes/*
