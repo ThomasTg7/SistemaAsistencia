@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Asistencia\TurnoVigente;
 use App\Models\Trabajador;
 use App\Models\Empresa;
 use App\Models\CambioTurno;
@@ -26,7 +27,7 @@ class TrabajadorController extends Controller
         $query = Trabajador::with(['empresa', 'turnoHabitual']);
 
         if ($request->filled('buscar_rut')) {
-            $query->where('rut', 'LIKE', '%' . $request->buscar_rut . '%');
+            $query->buscar((string) $request->buscar_rut);
         }
 
         if ($request->filled('empresa_id')) {
@@ -193,6 +194,11 @@ class TrabajadorController extends Controller
                 'afp' => $request->afp,
                 'sistema_salud' => $request->sistema_salud,
             ]);
+
+            // Un cambio pendiente hacia un turno de la empresa anterior ya no corresponde.
+            $trabajador->cambiosTurno()->where('fecha', '>=', TurnoVigente::hoy())
+                ->whereHas('turno', fn ($t) => $t->where('empresa_id', '!=', $trabajador->empresa_id))
+                ->delete();
 
             if ($request->expectsJson()) {
                 return response()->json([

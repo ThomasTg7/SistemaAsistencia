@@ -16,4 +16,9 @@ class ExampleTest extends TestCase
 
         $response->assertRedirect('/login');
     }
+
+    public function test_git_conserva_la_carpeta_de_cache_que_laravel_necesita(): void
+    {
+        $this->assertFileExists(base_path('bootstrap/cache/.gitignore'));
+    }
 }

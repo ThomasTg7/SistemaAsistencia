@@ -2,8 +2,10 @@
 
 namespace App\Http\Controllers;
 
+use App\Asistencia\TurnoVigente;
 use App\Asistencia\VentanaTurno;
 use App\Models\Empresa;
+use App\Models\Trabajador;
 use App\Models\Turno;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -31,7 +33,11 @@ class TurnoController extends Controller
     /** Activa o desactiva. Un turno nunca se borra, porque sus jornadas lo necesitan. */
     public function estado(Turno $turno): JsonResponse
     {
-        $asignados = $turno->activo ? $turno->trabajadores()->count() : 0;
+        $asignados = $turno->activo
+            ? Trabajador::where('turno_id', $turno->id)
+                ->orWhereHas('cambiosTurno', fn ($c) => $c->where('turno_id', $turno->id)->where('fecha', '>=', TurnoVigente::hoy()))
+                ->count()
+            : 0;
         if ($asignados > 0) {
             $quienes = $asignados === 1 ? '1 trabajador' : "$asignados trabajadores";
 

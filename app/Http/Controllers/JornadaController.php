@@ -41,6 +41,9 @@ class JornadaController extends Controller
         $hora = fn (string $campo) => isset($datos[$campo]) ? CarbonImmutable::parse($datos[$campo], VentanaTurno::ZONA) : null;
 
         try {
+            if (collect(['ingreso', 'salida', 'extra'])->contains(fn (string $campo) => $hora($campo)?->isFuture())) {
+                throw new MarcaRechazada('Esa hora todavía no ocurre.');
+            }
             $this->corregir->corregir(
                 $jornada, $hora('ingreso'), $hora('salida'), $hora('extra'), $datos['motivo'], request()->user()->usuario,
             );

@@ -2,6 +2,8 @@
 
 namespace App\Models;
 
+use App\Support\Rut;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
@@ -75,5 +77,21 @@ class Trabajador extends Model
     public function getQrCodeUrlAttribute()
     {
         return asset($this->qr_code);
+    }
+
+    /** Con números busca por RUT en cualquier formato; sin números, por todas las palabras del nombre. */
+    public function scopeBuscar(Builder $consulta, string $texto): void
+    {
+        if (preg_match('/\d/', $texto)) {
+            $rut = preg_replace('/[^\dK]/', '', Rut::normalizar($texto));
+            $consulta->whereRaw("REPLACE(rut, '-', '') LIKE ?", ["%$rut%"]);
+
+            return;
+        }
+
+        foreach (preg_split('/[\s,]+/u', $texto, -1, PREG_SPLIT_NO_EMPTY) as $palabra) {
+            $consulta->where(fn (Builder $q) => $q
+                ->where('nombres', 'like', "%$palabra%")->orWhere('apellidos', 'like', "%$palabra%"));
+        }
     }
 }

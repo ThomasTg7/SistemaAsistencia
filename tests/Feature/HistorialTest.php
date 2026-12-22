@@ -123,4 +123,14 @@ class HistorialTest extends TestCase
         $this->assertSame([['destino@example.com', 'PK']], $enviados);
         $this->assertSame([], File::glob(storage_path('app/temp/*.xlsx')));
     }
+
+    public function test_corregir_rechaza_horas_futuras(): void
+    {
+        CarbonImmutable::setTestNow($this->hora('2026-12-22 02:00'));
+
+        $this->putJson("/jornadas/{$this->jornada->id}", [
+            'ingreso' => '2026-12-21T17:05', 'salida' => '2026-12-22T13:00', 'extra' => null,
+            'motivo' => 'Error de tipeo', 'password' => 'clave-de-prueba',
+        ])->assertUnprocessable()->assertJsonPath('message', 'Esa hora todavía no ocurre.');
+    }
 }

@@ -7,6 +7,7 @@ use App\Asistencia\OrigenMarca;
 use App\Asistencia\RegistrarMarca;
 use App\Asistencia\ResultadoMarca;
 use App\Asistencia\TipoMarca;
+use App\Asistencia\TurnoVigente;
 use App\Models\CambioTurno;
 use App\Models\Jornada;
 use App\Models\Marca;
@@ -367,5 +368,20 @@ class RegistrarMarcaTest extends TestCase
         } finally {
             Marca::flushEventListeners();
         }
+    }
+
+    public function test_turno_que_empieza_a_medianoche_acepta_a_quien_llega_antes(): void
+    {
+        $turno = $this->crearEmpresa('Medianoche')->turnos()->create(['nombre' => 'Trasnoche', 'hora_entrada' => '00:00', 'hora_salida' => '08:00']);
+        $luis = $this->crearTrabajador($turno, '11111111-1');
+        $registrar = fn (TipoMarca $tipo, string $hora) => app(RegistrarMarca::class)
+            ->registrar($luis->rut, $tipo, $this->hora($hora), OrigenMarca::Qr)->jornada;
+
+        $this->assertSame('2026-12-22', $registrar(TipoMarca::Ingreso, '2026-12-21 23:45')->fecha->toDateString());
+        $jornada = $registrar(TipoMarca::Salida, '2026-12-22 08:05');
+        $this->assertSame(['2026-12-22', 1], [$jornada->fecha->toDateString(), $luis->jornadas()->count()]);
+
+        $this->assertSame('2026-12-22', TurnoVigente::fecha($turno, $this->hora('2026-12-21 23:45')));
+        $this->assertSame('2026-12-21', TurnoVigente::fecha($turno, $this->hora('2026-12-21 23:20')));
     }
 }

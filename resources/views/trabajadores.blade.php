@@ -369,16 +369,16 @@
 
 
 {{-- ✅ SCRIPT COMÚN PARA TODOS --}}
-<script src="{{ asset('js/selector_turno.js') }}"></script>
-<script src="{{ asset('js/editarver.js') }}"></script>
-<script src="{{ asset('js/banco_otro_handler.js') }}"></script>
-<script src="{{ asset('js/descargar_qr.js') }}"></script>
-<script src="{{ asset('js/filtrosearch.js') }}"></script>
+<script src="{{ asset('js/selector_turno.js') }}?v={{ filemtime(public_path('js/selector_turno.js')) }}"></script>
+<script src="{{ asset('js/editarver.js') }}?v={{ filemtime(public_path('js/editarver.js')) }}"></script>
+<script src="{{ asset('js/banco_otro_handler.js') }}?v={{ filemtime(public_path('js/banco_otro_handler.js')) }}"></script>
+<script src="{{ asset('js/descargar_qr.js') }}?v={{ filemtime(public_path('js/descargar_qr.js')) }}"></script>
+<script src="{{ asset('js/filtrosearch.js') }}?v={{ filemtime(public_path('js/filtrosearch.js')) }}"></script>
 
 {{-- ✅ SCRIPTS SOLO PARA ADMIN --}}
 @if(auth()->user()->isAdmin())
-    <script src="{{ asset('js/crearperfil.js') }}"></script>
-    <script src="{{ asset('js/eliminar_trabajador.js') }}"></script>
+    <script src="{{ asset('js/crearperfil.js') }}?v={{ filemtime(public_path('js/crearperfil.js')) }}"></script>
+    <script src="{{ asset('js/eliminar_trabajador.js') }}?v={{ filemtime(public_path('js/eliminar_trabajador.js')) }}"></script>
 @endif
 
 </body>

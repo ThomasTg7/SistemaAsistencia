@@ -1,8 +1,11 @@
 // Utilidades comunes de las pantallas nuevas.
 
-/** Llama al servidor. Nunca lanza: siempre devuelve { ok, estado, datos, sesionVencida }. */
+/** Llama al servidor. Nunca lanza: siempre devuelve { ok, estado, datos, sesionVencida }.
+ * Corta a los 10 segundos; en ese caso agrega sinRespuesta, porque el servidor pudo haber guardado. */
 async function api(url, metodo = 'GET', cuerpo = null) {
     let respuesta;
+    const control = new AbortController();
+    const limite = setTimeout(() => control.abort(), 10000);
     try {
         respuesta = await fetch(url, {
             method: metodo,
@@ -12,9 +15,18 @@ async function api(url, metodo = 'GET', cuerpo = null) {
                 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
             },
             body: cuerpo === null ? null : JSON.stringify(cuerpo),
+            signal: control.signal,
         });
     } catch {
+        if (control.signal.aborted) {
+            return {
+                ok: false, estado: 0, sesionVencida: false, sinRespuesta: true,
+                datos: { message: 'El servidor no respondió. Antes de repetir, revisa si quedó guardado.' },
+            };
+        }
         return { ok: false, estado: 0, sesionVencida: false, datos: { message: 'Sin conexión con el servidor.' } };
+    } finally {
+        clearTimeout(limite);
     }
     if (respuesta.status === 401 || respuesta.status === 419) {
         return { ok: false, estado: respuesta.status, sesionVencida: true, datos: { message: 'La sesión venció.' } };

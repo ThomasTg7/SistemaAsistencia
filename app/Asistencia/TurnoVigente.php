@@ -17,13 +17,24 @@ final class TurnoVigente
             ?? $trabajador->turnoHabitual;
     }
 
-    /** Fecha de la jornada abierta: ayer mientras su ventana siga abierta; si no, hoy. */
+    /** Fecha de la jornada abierta: ayer o mañana si su ventana contiene la hora; si no, hoy. */
     public static function fecha(Turno $turno, CarbonImmutable $ahora): string
     {
         $local = $ahora->setTimezone(VentanaTurno::ZONA);
-        $ayer = $local->subDay()->toDateString();
 
-        return $turno->horarioPara($ayer)->ventanaTotal()->contiene($local) ? $ayer : $local->toDateString();
+        foreach ([$local->subDay(), $local, $local->addDay()] as $dia) {
+            if ($turno->horarioPara($dia->toDateString())->ventanaTotal()->contiene($local)) {
+                return $dia->toDateString();
+            }
+        }
+
+        return $local->toDateString();
+    }
+
+    /** Hoy, en hora chilena: desde aquí un cambio puntual sigue pendiente. */
+    public static function hoy(): string
+    {
+        return CarbonImmutable::now(VentanaTurno::ZONA)->toDateString();
     }
 
     /** @return Collection<int, Trabajador> Trabajadores que cumplen el turno en esa fecha. */

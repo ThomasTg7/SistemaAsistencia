@@ -21,21 +21,26 @@ Abre `http://localhost:8010`. Los usuarios y la clave de ejemplo están en `data
 ## Antes de publicar
 
 1. Exporta la base actual desde phpMyAdmin y guarda el archivo fuera del servidor.
-2. Copia la carpeta `public/qrcodes`.
-3. Anota la versión publicada: `git rev-parse HEAD`.
-4. Crea en cPanel una base MySQL nueva y vacía, y asígnale el usuario de la aplicación.
+2. Copia la carpeta completa del sitio en el servidor, por ejemplo como `sitio-anterior`. Incluye `vendor`, `.env` y `public/qrcodes`. Es lo que permite volver atrás.
+3. Crea en cPanel una base MySQL nueva y vacía, y asígnale el usuario de la aplicación.
 
 Los trabajadores de la base anterior no se traspasan. Una credencial impresa sigue sirviendo si la persona se crea con el mismo RUT.
 
 ## Publicar
 
 1. `php artisan down`
-2. Sube el código y ejecuta `composer install --no-dev --optimize-autoloader`.
-3. En `.env`, cambia `DB_DATABASE` a la base nueva y agrega `REPORTE_DESTINO` con el correo que recibe el Excel diario. Mantén `APP_ENV=production` y `APP_DEBUG=false`.
-4. `php artisan optimize:clear`. Es obligatorio: las rutas guardadas de la versión anterior ocultan las nuevas.
-5. `php artisan migrate --force`
-6. `php artisan usuario:crear admin "Nombre Apellido"`. Pide la contraseña sin mostrarla. Para un coordinador, agrega `--rol=coordinador`.
-7. `php artisan up`
+2. Sube el código nuevo.
+3. `rm -f bootstrap/cache/*.php`. Es obligatorio y va antes de Composer: esos archivos de la versión anterior ocultan las rutas nuevas e impiden arrancar.
+4. `composer install --no-dev --optimize-autoloader`
+5. En `.env`:
+   - `DB_DATABASE`: la base nueva.
+   - `REPORTE_DESTINO`: el correo que recibe el Excel diario.
+   - `APP_ENV=production`, `APP_DEBUG=false` y `APP_LOCALE=es`.
+   - `SESSION_LIFETIME=720`, para que el teléfono de marcaje no pierda la sesión entre la entrada y la salida.
+6. `php artisan migrate --force`
+7. `php artisan optimize:clear`
+8. `php artisan usuario:crear admin "Nombre Apellido"`. Pide la contraseña sin mostrarla. Para un coordinador, agrega `--rol=coordinador`.
+9. `php artisan up`
 
 El sitio debe usar HTTPS: sin él, los teléfonos no permiten abrir la cámara.
 
@@ -49,9 +54,7 @@ El sitio debe usar HTTPS: sin él, los teléfonos no permiten abrir la cámara.
 
 ## Volver atrás
 
-1. `php artisan down`
-2. Vuelve a la versión anotada y ejecuta `composer install --no-dev --optimize-autoloader`.
-3. En `.env`, devuelve `DB_DATABASE` a la base anterior.
-4. `php artisan optimize:clear` y `php artisan up`.
+1. Renombra la carpeta publicada y devuelve `sitio-anterior` a su nombre original. Esa copia trae su propio `.env`, que apunta a la base anterior.
+2. Entra al sitio y confirma que aparecen los datos de antes.
 
 La base anterior queda como estaba. Las marcas hechas con la versión nueva quedan solo en la base nueva.

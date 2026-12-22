@@ -9,6 +9,7 @@ use App\Asistencia\TipoMarca;
 use App\Models\CambioTurno;
 use App\Models\Trabajador;
 use App\Models\Turno;
+use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
@@ -30,7 +31,7 @@ class TrabajadorTurnoTest extends TestCase
         parent::setUp();
         // Los QR de prueba no deben quedar en public/ del proyecto.
         $this->publico = sys_get_temp_dir().'/asistencia-'.uniqid();
-        File::makeDirectory($this->publico);
+        File::copyDirectory(public_path('js'), $this->publico.'/js');
         $this->app->usePublicPath($this->publico);
 
         $empresa = $this->crearEmpresa();
@@ -156,5 +157,28 @@ class TrabajadorTurnoTest extends TestCase
 
         $this->get('/trabajadores')->assertOk()->assertSee('<strong>Turno:</strong> Noche', false)
             ->assertDontSee('>Día</option>', false);
+    }
+
+    public function test_mover_de_empresa_quita_los_cambios_pendientes_de_la_anterior(): void
+    {
+        $ana = $this->crearTrabajador($this->noche);
+        $hoy = CarbonImmutable::now('America/Santiago');
+        $pasado = $ana->cambiosTurno()->create(['fecha' => $hoy->subDays(2)->toDateString(), 'turno_id' => $this->dia->id]);
+        $ana->cambiosTurno()->create(['fecha' => $hoy->addDay()->toDateString(), 'turno_id' => $this->dia->id]);
+        $otro = $this->crearTurnoDia($this->crearEmpresa('Otra'));
+
+        $this->putJson('/trabajadores/update', $this->datos(['id' => $ana->id, 'empresa_id' => $otro->empresa_id, 'turno_id' => $otro->id]))->assertOk();
+
+        $this->assertSame([$pasado->id], $ana->cambiosTurno()->pluck('id')->all());
+    }
+
+    public function test_busca_por_rut_en_cualquier_formato(): void
+    {
+        $this->crearTrabajador($this->noche, '12345678-K');
+        $this->crearTrabajador($this->noche, '11111111-1');
+
+        foreach (['12.345.678-k', '12345678k', '12.345'] as $texto) {
+            $this->get('/trabajadores?buscar_rut='.$texto)->assertOk()->assertSee('data-rut="12345678-K"', false)->assertDontSee('data-rut="11111111-1"', false);
+        }
     }
 }

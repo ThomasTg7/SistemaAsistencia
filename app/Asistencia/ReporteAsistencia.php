@@ -4,7 +4,6 @@ namespace App\Asistencia;
 
 use App\Models\Jornada;
 use App\Models\Trabajador;
-use App\Support\Rut;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use PhpOffice\PhpSpreadsheet\Cell\DataType;
@@ -32,7 +31,7 @@ final class ReporteAsistencia
             ->when($filtros['turno_id'] ?? null, fn (Builder $q, $id) => $q->where('turno_id', $id))
             ->when($filtros['desde'] ?? null, fn (Builder $q, $fecha) => $q->where('fecha', '>=', $fecha))
             ->when($filtros['hasta'] ?? null, fn (Builder $q, $fecha) => $q->where('fecha', '<=', $fecha))
-            ->when($filtros['rut'] ?? null, fn (Builder $q, $texto) => $q->whereHas('trabajador', fn (Builder $t) => $this->buscarPersona($t, $texto)))
+            ->when($filtros['rut'] ?? null, fn (Builder $q, $texto) => $q->whereHas('trabajador', fn (Builder $t) => $t->buscar($texto)))
             ->orderByDesc('fecha')->orderByDesc('id');
 
         return $this->filtrarEstado($consulta, EstadoJornada::tryFrom($filtros['estado'] ?? ''));
@@ -119,26 +118,13 @@ final class ReporteAsistencia
         return Trabajador::query()->with(['empresa', 'turnoHabitual'])
             ->when($filtros['empresa_id'] ?? null, fn (Builder $q, $id) => $q->where('empresa_id', $id))
             ->when($filtros['turno_id'] ?? null, fn (Builder $q, $id) => $q->where('turno_id', $id))
-            ->when($filtros['rut'] ?? null, fn (Builder $q, $texto) => $this->buscarPersona($q, $texto))
+            ->when($filtros['rut'] ?? null, fn (Builder $q, $texto) => $q->buscar($texto))
             ->get()
             ->reject(fn (Trabajador $t) => isset($conJornada[$t->id]))
             ->map(fn (Trabajador $t) => [
                 ...$this->persona($t), $t->empresa?->nombre ?? 'N/A', $t->turnoHabitual?->nombre ?? 'Sin asignar', 'N/A', 'N/A', 0, 0, 0,
             ])
             ->values()->all();
-    }
-
-    /** Con números busca por RUT; sin números, por nombre o apellido. */
-    private function buscarPersona(Builder $trabajadores, string $texto): Builder
-    {
-        if (preg_match('/\d/', $texto)) {
-            $rut = preg_replace('/[^\dK]/', '', Rut::normalizar($texto));
-
-            return $trabajadores->whereRaw("REPLACE(rut, '-', '') LIKE ?", ["%$rut%"]);
-        }
-
-        return $trabajadores->where(fn (Builder $q) => $q
-            ->where('nombres', 'like', "%$texto%")->orWhere('apellidos', 'like', "%$texto%"));
     }
 
     /** Mismas reglas que Jornada::estado(), expresadas en SQL. */

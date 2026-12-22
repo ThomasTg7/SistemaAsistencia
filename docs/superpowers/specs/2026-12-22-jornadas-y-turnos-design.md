@@ -75,7 +75,7 @@ La jornada lleva la fecha en que comienza el turno. Una marca del martes a las 0
 
 ### A qué jornada pertenece una marca
 
-1. Se revisan las fechas de ayer y hoy. Para cada una se usa el cambio puntual de turno, si existe, o el turno habitual.
+1. Se revisan las fechas de ayer y hoy, y la de mañana si su ventana ya abrió (turnos que empiezan cerca de medianoche). Para cada una se usa el cambio puntual de turno, si existe, o el turno habitual.
 2. Si la jornada ya existe, se usan los horarios guardados en ella, no los actuales del turno.
 3. Son candidatas las jornadas cuya ventana para ese tipo de marca contiene la hora actual.
 4. Si hay dos candidatas, Ingreso va a la más reciente sin Ingreso. Salida y Extra van a la más antigua que tenga Ingreso y no tenga esa marca.

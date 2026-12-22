@@ -42,24 +42,28 @@ function sonar(exito) {
 }
 
 // ---- Registro ----
-function mostrarResultado({ clase, titulo, persona = '', mensaje, fijo = false, sesionVencida = false }) {
+function mostrarResultado({ clase, titulo, persona = '', mensaje, fijo = false, sinCierre = false, sesionVencida = false }) {
     clearTimeout(relojResultado);
     resultado.dataset.clase = clase;
     document.getElementById('resultado-titulo').textContent = titulo;
     document.getElementById('resultado-persona').textContent = persona;
     document.getElementById('resultado-mensaje').textContent = mensaje;
-    acciones.hidden = !fijo;
+    acciones.hidden = !fijo || sinCierre;
     document.getElementById('resultado-sesion').hidden = !sesionVencida;
     resultado.hidden = false;
     visor.scrollIntoView({ block: 'nearest' });
-    sonar(clase === 'exito');
+    if (clase !== 'espera') sonar(clase === 'exito');
     if (!fijo) relojResultado = setTimeout(() => { resultado.hidden = true; }, 2500);
 }
 
 async function registrar(rut, origen) {
     if (ocupado) return;
     ocupado = true;
+    // Con red lenta, mostrar que se está enviando para que nadie se retire antes.
+    const espera = setTimeout(() => mostrarResultado({ clase: 'espera', titulo: 'Registrando…', mensaje: 'Espera la confirmación.', fijo: true, sinCierre: true }), 500);
     const r = await api('/registro-asistencia', 'POST', { rut, tipo, origen });
+    clearTimeout(espera);
+    ultimoQrVisto = Date.now();
 
     if (r.ok) {
         const { nombres, apellidos } = r.datos.data;
@@ -70,7 +74,8 @@ async function registrar(rut, origen) {
         // Sin red, sesión vencida o falla del servidor: queda fijo para que nadie crea que marcó.
         ultimoQr = null;
         return mostrarResultado({
-            clase: 'falla', titulo: 'NO REGISTRADO', mensaje: r.datos.message, fijo: true, sesionVencida: r.sesionVencida,
+            clase: 'falla', titulo: r.sinRespuesta ? 'SIN CONFIRMAR' : 'NO REGISTRADO',
+            mensaje: r.sinRespuesta ? 'El servidor no respondió. Vuelve a marcar.' : r.datos.message, fijo: true, sesionVencida: r.sesionVencida,
         });
     }
     ocupado = false;

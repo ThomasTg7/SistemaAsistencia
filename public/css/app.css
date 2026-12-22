@@ -135,6 +135,7 @@ dialog h2 { margin-bottom: 14px; }
 .modo { position: absolute; top: 0; left: 0; padding: 6px 14px 8px 10px; border-bottom-right-radius: 12px; background: var(--modo); }
 .resultado { position: absolute; inset: 0; display: grid; align-content: center; justify-items: center; gap: 6px; padding: 16px; text-align: center; background: var(--verde); }
 .resultado[data-clase=rechazo] { background: var(--ambar); }
+.resultado[data-clase=espera] { background: var(--tinta); }
 .resultado[data-clase=falla] { background: var(--rojo); }
 .resultado-titulo { font-size: 1.6rem; font-weight: 750; line-height: 1.15; }
 .resultado-persona { font-size: 1.2rem; font-weight: 650; }

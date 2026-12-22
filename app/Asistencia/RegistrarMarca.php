@@ -60,6 +60,8 @@ final class RegistrarMarca
     {
         $posibles = collect([$momento->subDay(), $momento])
             ->map(fn (CarbonImmutable $dia) => $this->jornadaDe($trabajador, $dia->toDateString()))
+            // Un turno que empieza a medianoche abre su ventana el día anterior.
+            ->push($this->jornadaAbiertaDe($trabajador, $momento->addDay()->toDateString(), $momento))
             ->filter()
             ->values();
 
@@ -83,6 +85,13 @@ final class RegistrarMarca
                 fn (Jornada $j) => $j->ingreso_at !== null && $this->horaDe($j, $tipo) === null,
                 fn () => $abiertas->first(fn (Jornada $j) => $j->ingreso_at !== null, $abiertas->last())
             );
+    }
+
+    private function jornadaAbiertaDe(Trabajador $trabajador, string $fecha, CarbonImmutable $momento): ?Jornada
+    {
+        $jornada = $this->jornadaDe($trabajador, $fecha);
+
+        return $jornada?->horario()->ventanaTotal()->contiene($momento) ? $jornada : null;
     }
 
     private function jornadaForzada(Trabajador $trabajador, CarbonImmutable $momento, string $fecha, ?string $motivo): Jornada

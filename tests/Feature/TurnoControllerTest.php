@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Empresa;
 use App\Models\Turno;
+use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Concerns\CreaAsistencia;
 use Tests\TestCase;
@@ -131,5 +132,20 @@ class TurnoControllerTest extends TestCase
         $this->get('/configuracion-turnos')->assertOk()->assertSee('Empresas desactivadas')->assertSee('Prize');
         $this->postJson("/configuracion-turnos/reactivar/{$this->prize->id}")->assertOk();
         $this->assertTrue($this->prize->fresh()->is_active);
+    }
+
+    public function test_no_desactiva_un_turno_con_cambios_pendientes(): void
+    {
+        $dia = $this->crearTurnoDia($this->prize);
+        $noche = $this->crearTurnoNoche($this->prize);
+        $ana = $this->crearTrabajador($dia);
+        $hoy = CarbonImmutable::now('America/Santiago');
+        $ana->cambiosTurno()->create(['fecha' => $hoy->subDays(2)->toDateString(), 'turno_id' => $noche->id]);
+        $pendiente = $ana->cambiosTurno()->create(['fecha' => $hoy->addDay()->toDateString(), 'turno_id' => $noche->id]);
+
+        $this->postJson("/turnos/{$noche->id}/estado")->assertUnprocessable()
+            ->assertJsonPath('message', 'Reasigna 1 trabajador antes de desactivar este turno.');
+        $pendiente->delete();
+        $this->postJson("/turnos/{$noche->id}/estado")->assertOk();
     }
 }

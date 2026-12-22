@@ -170,4 +170,14 @@ class ReporteAsistenciaTest extends TestCase
             $this->assertSame([$rut, $estado], [$j->trabajador->rut, $j->estado($ahora)->value]);
         }
     }
+
+    public function test_busca_por_nombre_completo_en_cualquier_orden(): void
+    {
+        $this->noche('2026-12-21');
+
+        foreach (['Ana', 'Ana Soto', 'Ana María Soto Pérez', 'Soto Pérez, Ana María'] as $texto) {
+            $this->assertSame(1, app(ReporteAsistencia::class)->consulta(['rut' => $texto])->count(), $texto);
+        }
+        $this->assertSame(0, app(ReporteAsistencia::class)->consulta(['rut' => 'Ana Rojas'])->count());
+    }
 }

@@ -4,13 +4,16 @@ document.addEventListener('DOMContentLoaded', function() {
     const rutSearch = document.getElementById('rut-search');
     const profileCards = document.querySelectorAll('.profile-card');
 
+    // Compara sin puntos, guion ni mayúsculas.
+    const soloRut = (texto) => texto.toLowerCase().replace(/[^0-9k]/g, '');
+
     function filtrarTrabajadores() {
         const empresaSeleccionada = empresaFilter.value;
-        const rutBuscado = rutSearch.value.trim().toLowerCase();
+        const rutBuscado = soloRut(rutSearch.value);
 
         profileCards.forEach(card => {
             const empresaIdCard = card.getAttribute('data-empresa-id');
-            const rutCard = card.getAttribute('data-rut').toLowerCase();
+            const rutCard = soloRut(card.getAttribute('data-rut'));
 
             // Comprobar si la tarjeta cumple con ambos filtros
             const coincideEmpresa = (empresaSeleccionada === "") || (empresaIdCard === empresaSeleccionada);
