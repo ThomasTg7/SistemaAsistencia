@@ -8,6 +8,7 @@ return [
     'confirmed' => 'La confirmación de :attribute no coincide.',
     'date' => 'El campo :attribute debe ser una fecha válida.',
     'date_format' => 'El campo :attribute no tiene un formato válido.',
+    'enum' => 'El valor de :attribute no es válido.',
     'exists' => 'El valor de :attribute no existe.',
     'in' => 'El valor de :attribute no es válido.',
     'integer' => 'El campo :attribute debe ser un número entero.',
