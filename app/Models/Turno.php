@@ -51,6 +51,17 @@ class Turno extends Model
         );
     }
 
+    /** Ej: "Entra lunes 17:00, sale martes 01:00, extras hasta martes 03:00". */
+    public function descripcion(): string
+    {
+        $horario = $this->horarioPara('2026-01-12'); // Un lunes cualquiera.
+        $dias = ['domingo', 'lunes', 'martes', 'miércoles'];
+        $texto = fn ($hora) => $dias[$hora->dayOfWeek].' '.$hora->format('H:i');
+
+        return "Entra {$texto($horario->inicio)}, sale {$texto($horario->fin)}, "
+            .($horario->extrasHasta ? "extras hasta {$texto($horario->extrasHasta)}" : 'sin horas extra');
+    }
+
     public function cruzaMedianoche(): bool
     {
         return substr($this->hora_salida, 0, 5) < substr($this->hora_entrada, 0, 5);

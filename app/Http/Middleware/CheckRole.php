@@ -31,6 +31,10 @@ class CheckRole
             }
         }
 
+        if ($request->expectsJson()) {
+            return response()->json(['message' => 'No tienes permisos para esta acción.'], 403);
+        }
+
         // Si no tiene ningún rol permitido, redirige con mensaje de error
         return redirect()->route('inicio')->with('error', 'No tienes permisos para acceder a esta sección.');
     }

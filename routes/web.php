@@ -9,6 +9,7 @@ use App\Http\Controllers\ConfiguracionTurnosController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\InicioController;
 use App\Http\Controllers\TablaAsistenciasController;
+use App\Http\Controllers\TurnoController;
 
 /*
 |--------------------------------------------------------------------------
@@ -55,7 +56,6 @@ Route::middleware(['auth'])->group(function () {
 
     // Ruta de configuración de turnos (solo lectura para todos)
     Route::get('/configuracion-turnos', [ConfiguracionTurnosController::class, 'index'])->name('configuracion.turnos.index');
-    Route::get('/configuracion-turnos/obtener', [ConfiguracionTurnosController::class, 'obtener'])->name('configuracion.turnos.obtener');
 
 });
 
@@ -90,7 +90,10 @@ Route::middleware(['auth', 'role:admin'])->group(function () {
     Route::delete('/historial-asistencia/tabla-asistencias/{id}', [TablaAsistenciasController::class, 'destroy'])->name('tabla.asistencias.destroy');
 
     // ✅ Configuración de turnos: todas las operaciones de escritura (solo admin)
-    Route::post('/configuracion-turnos/actualizar', [ConfiguracionTurnosController::class, 'actualizar'])->name('configuracion.turnos.actualizar');
+    Route::post('/turnos', [TurnoController::class, 'store'])->name('turnos.store');
+    Route::put('/turnos/{turno}', [TurnoController::class, 'update'])->name('turnos.update');
+    Route::post('/turnos/{turno}/estado', [TurnoController::class, 'estado'])->name('turnos.estado');
+    Route::post('/empresas/{empresa}/copiar-turnos', [TurnoController::class, 'copiar'])->name('turnos.copiar');
     Route::post('/configuracion-turnos/crear-empresa', [ConfiguracionTurnosController::class, 'crearEmpresa'])->name('configuracion.turnos.crear');
     Route::post('/configuracion-turnos/desactivar/{empresa}', [ConfiguracionTurnosController::class, 'desactivarEmpresa'])->name('configuracion.turnos.desactivar');
     Route::post('/configuracion-turnos/reactivar/{empresa}', [ConfiguracionTurnosController::class, 'reactivarEmpresa'])->name('configuracion.turnos.reactivar');
