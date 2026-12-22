@@ -68,7 +68,7 @@
                         <td data-nombre="Turno">{{ $jornada->turno->nombre }}<small>{{ $jornada->empresa->nombre }}</small></td>
                         <td data-nombre="Día">{{ $jornada->fecha->format('d/m/Y') }}</td>
                         @foreach(['Ingreso' => $jornada->ingreso_at, 'Salida' => $jornada->salida_at, 'Extra' => $jornada->extra_at] as $nombre => $hora)
-                            <td data-nombre="{{ $nombre }}">{{ $hora?->format('H:i') ?? '–' }}
+                            <td class="celda-hora" data-nombre="{{ $nombre }}">{{ $hora?->format('H:i') ?? '–' }}
                                 @if($hora && $hora->toDateString() !== $jornada->fecha->toDateString())<small>del {{ $hora->format('d/m') }}</small>@endif
                                 @if($nombre === 'Salida' && $jornada->salida_automatica)<small>automática</small>@endif
                             </td>
