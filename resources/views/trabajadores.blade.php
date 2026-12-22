@@ -13,16 +13,18 @@
             <h1>Personas</h1>
             @if($admin)
                 <div class="botones">
-                    <button type="button" class="b claro" data-abrir="dialogo-importar">Cargar Excel</button>
+                    <button type="button" class="b claro" data-abrir="dialogo-importar" aria-label="Cargar Excel"><span class="solo-pc">Cargar</span>Excel</button>
                     <button type="button" class="b" id="agregar-persona">Agregar</button>
                 </div>
             @endif
         </div>
         <div class="buscar"><input type="search" id="buscar-persona" placeholder="Nombre o RUT" aria-label="Buscar por nombre o RUT" value="{{ $filtros['buscar_rut'] }}" autocomplete="off"></div>
-        <div class="filtros" id="filtros-persona">
+        <div class="estados" id="filtros-persona">
             @foreach(['' => 'Todos', 'adentro' => 'Adentro', 'falta' => 'Faltan', 'salio' => 'Salieron'] as $valor => $texto)
                 <button type="button" data-estado="{{ $valor }}" aria-pressed="{{ request('estado', '') === $valor ? 'true' : 'false' }}">{{ $texto }}</button>
             @endforeach
+        </div>
+        <div class="por-empresa">
             <select id="empresa-persona" aria-label="Empresa">
                 <option value="">Todas las empresas</option>
                 @foreach($empresas as $empresa)<option value="{{ $empresa->id }}" @selected($filtros['empresa_id'] == $empresa->id)>{{ $empresa->nombre }}{{ $empresa->is_active ? '' : ' (desactivada)' }}</option>@endforeach
@@ -32,8 +34,9 @@
             @foreach($trabajadores as $persona)
                 @php([$estado, $texto] = $estados[$persona->id] ?? ['', ''])
                 <li><a href="#persona-{{ $persona->id }}" data-rut="{{ $persona->rut }}" data-nombre="{{ $persona->nombre_completo }}" data-estado="{{ $estado }}" data-empresa="{{ $persona->empresa_id }}">
-                    <span><b>{{ $persona->nombre_completo }}</b><span class="suave">{{ $persona->turnoHabitual?->nombre ?? 'Sin turno' }}, {{ $persona->empresa->nombre }}</span></span>
-                    <span class="der {{ $estado }} {{ $texto === 'Por llegar' ? 'aun' : '' }}">{{ $texto }}</span>
+                    <b>{{ $persona->nombre_completo }}</b>
+                    <span class="suave">{{ $persona->turnoHabitual?->nombre ?? 'Sin turno' }}</span>
+                    @if($texto)<span class="estado {{ $estado }} {{ $texto === 'Por llegar' ? 'aun' : '' }}">{{ $texto }}</span>@endif
                 </a></li>
             @endforeach
         </ul>

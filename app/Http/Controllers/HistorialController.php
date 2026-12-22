@@ -60,19 +60,21 @@ class HistorialController extends Controller
     }
 
     /**
-     * Siete días, del más reciente al más antiguo, con el elegido a la vista.
+     * La semana del día elegido, del más antiguo al más reciente. Son bloques fijos de siete días
+     * contados desde hoy, para que la tira no se mueva al tocar un día.
      *
      * @return Collection<int, array{fecha: string, dia: CarbonImmutable, pendiente: bool}>
      */
     private function dias(?string $elegido, CarbonImmutable $ahora): Collection
     {
         $hoy = $ahora->startOfDay();
-        $ultimo = $elegido === null ? $hoy : CarbonImmutable::parse($elegido, VentanaTurno::ZONA)->addDays(3)->min($hoy);
+        $atras = $elegido === null ? 0 : max(0, (int) round(CarbonImmutable::parse($elegido, VentanaTurno::ZONA)->diffInDays($hoy)));
+        $ultimo = $hoy->subDays(intdiv($atras, 7) * 7);
         $pendientes = Jornada::porResolver($ahora)
             ->whereBetween('fecha', [$ultimo->subDays(6)->toDateString(), $ultimo->toDateString()])
             ->get(['id', 'fecha'])->map(fn (Jornada $j) => $j->fecha->toDateString())->flip();
 
-        return collect(range(0, 6))->map(fn (int $i) => $ultimo->subDays($i))->map(fn (CarbonImmutable $dia) => [
+        return collect(range(6, 0))->map(fn (int $i) => $ultimo->subDays($i))->map(fn (CarbonImmutable $dia) => [
             'fecha' => $dia->toDateString(), 'dia' => $dia->locale('es'), 'pendiente' => $pendientes->has($dia->toDateString()),
         ]);
     }

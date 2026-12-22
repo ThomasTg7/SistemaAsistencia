@@ -58,6 +58,15 @@ class HistorialTest extends TestCase
         $this->get('/historial-asistencia')->assertViewHas('dias', fn ($d) => $d->firstWhere('fecha', '2026-12-18')['pendiente'] && ! $d->firstWhere('fecha', '2026-12-21')['pendiente']);
     }
 
+    public function test_dias_van_del_mas_antiguo_al_mas_nuevo_y_no_se_mueven_al_elegir_uno(): void
+    {
+        $semana = ['2026-12-17', '2026-12-18', '2026-12-19', '2026-12-20', '2026-12-21', '2026-12-22', '2026-12-23'];
+        foreach (['', '?desde=2026-12-17&hasta=2026-12-17', '?desde=2026-12-23&hasta=2026-12-23'] as $consulta) {
+            $this->get("/historial-asistencia$consulta")->assertViewHas('dias', fn ($d) => $d->pluck('fecha')->all() === $semana);
+        }
+        $this->get('/historial-asistencia?desde=2026-12-16&hasta=2026-12-16')->assertViewHas('dias', fn ($d) => $d->last()['fecha'] === '2026-12-16');
+    }
+
     public function test_busca_por_rut_o_nombre_sin_importar_formato_ni_tildes(): void
     {
         foreach (['12.345.678-5', '123456785', '12345678', 'Ana', 'soto PEREZ', 'pérez, maría'] as $texto) {

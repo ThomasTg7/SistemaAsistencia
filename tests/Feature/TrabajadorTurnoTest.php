@@ -154,7 +154,7 @@ class TrabajadorTurnoTest extends TestCase
         $this->crearTrabajador($this->noche);
         $this->dia->update(['activo' => false]);
 
-        $this->get('/trabajadores')->assertOk()->assertSee('Noche, Prize')->assertDontSee('>Día</option>', false);
+        $this->get('/trabajadores')->assertOk()->assertSeeInOrder(['data-rut=', 'Noche'], false)->assertDontSee('>Día</option>', false);
     }
 
     public function test_la_ficha_muestra_datos_y_ultimos_dias(): void
