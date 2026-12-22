@@ -4,71 +4,65 @@
 @php
     $admin = auth()->user()->isAdmin();
     $hora = fn (?string $h) => $h === null ? '' : substr($h, 0, 5);
+    $numero = fn ($momento) => $momento === null ? null : \App\Asistencia\EjeTurnos::hora($fecha, $momento);
 @endphp
 
 @section('contenido')
-    @if($admin)
-        <p class="fila" style="margin-bottom:16px"><button type="button" class="principal" data-abrir="dialogo-empresa">Agregar empresa</button></p>
-    @endif
+    <div class="tope">
+        <h1>Turnos</h1>
+        @if($admin)<button type="button" class="b" data-abrir="dialogo-empresa">Agregar empresa</button>@endif
+    </div>
+    <div class="leyenda" aria-hidden="true"><span><i></i>Turno</span><span><i class="x"></i>Horas extra</span></div>
 
     @forelse($activas as $empresa)
-        <section class="bloque">
-            <div class="fila extremos">
+        <section class="empresa">
+            <div class="t">
                 <h2>{{ $empresa->nombre }}</h2>
-                @if($admin)
-                    <div class="fila">
-                        <button type="button" data-nuevo-turno="{{ $empresa->id }}">Agregar turno</button>
-                        @if($activas->count() > 1)
-                            <button type="button" data-copiar="{{ $empresa->id }}" data-nombre="{{ $empresa->nombre }}">Copiar turnos</button>
-                        @endif
-                    </div>
-                @endif
+                @if($admin)<button type="button" class="b claro" data-nuevo-turno="{{ $empresa->id }}">Agregar turno</button>@endif
             </div>
-            <div class="rejilla">
+            <div class="turnos">
                 @forelse($empresa->turnos as $turno)
-                    <article class="tarjeta {{ $turno->activo ? '' : 'apagada' }}">
-                        <div class="fila extremos">
-                            <h3>{{ $turno->nombre }}{{ $turno->activo ? '' : ' (desactivado)' }}</h3>
-                            <span class="suave">{{ trans_choice('{1} 1 persona|[0,*] :count personas', $turno->trabajadores_count) }}</span>
-                        </div>
-                        <p class="horario">{{ $hora($turno->hora_entrada) }} a {{ $hora($turno->hora_salida) }}</p>
-                        <p class="suave">{{ $turno->descripcion() }}.</p>
-                        @if($admin)
-                            <div class="fila">
-                                <button type="button" data-editar-turno="{{ json_encode([
-                                    'id' => $turno->id, 'nombre' => $turno->nombre,
-                                    'hora_entrada' => $hora($turno->hora_entrada), 'hora_salida' => $hora($turno->hora_salida),
-                                    'extras_hasta' => $hora($turno->extras_hasta),
-                                    'tolerancia_min' => $turno->tolerancia_min, 'margen_extra_min' => $turno->margen_extra_min,
-                                ]) }}">Editar</button>
-                                <button type="button" data-accion="{{ route('turnos.estado', $turno) }}">{{ $turno->activo ? 'Desactivar' : 'Activar' }}</button>
-                            </div>
-                        @endif
-                    </article>
+                    @php($h = $turno->horarioPara($fecha))
+                    <{{ $admin ? 'button type=button' : 'div' }} class="turno {{ $turno->activo ? '' : 'apagado' }}" @if($admin) data-editar-turno="{{ json_encode([
+                        'id' => $turno->id, 'nombre' => $turno->nombre, 'activo' => $turno->activo,
+                        'hora_entrada' => $hora($turno->hora_entrada), 'hora_salida' => $hora($turno->hora_salida),
+                        'extras_hasta' => $hora($turno->extras_hasta),
+                        'tolerancia_min' => $turno->tolerancia_min, 'margen_extra_min' => $turno->margen_extra_min,
+                    ]) }}" @endif>
+                        <span class="arriba">
+                            <b>{{ $turno->nombre }}{{ $turno->activo ? '' : ' (desactivado)' }}</b>
+                            <span class="num">{{ $hora($turno->hora_entrada) }} a {{ $hora($turno->hora_salida) }}</span>
+                            <span class="suave">{{ trans_choice('{1} 1 persona|[0,*] :count personas', $turno->trabajadores_count) }}{{ $turno->extras_hasta ? ', extras hasta las '.$hora($turno->extras_hasta) : ', sin horas extra' }}</span>
+                        </span>
+                        <span>
+                            <x-franja :eje="$eje" :desde="$numero($h->inicio)" :hasta="$numero($h->fin)" :extra="$numero($h->extrasHasta)" :texto="$turno->descripcion()"/>
+                            <x-horas :eje="$eje" :cada="8"/>
+                        </span>
+                    </{{ $admin ? 'button' : 'div' }}>
                 @empty
-                    <p class="suave">Sin turnos. Agrega uno para que sus trabajadores puedan marcar.</p>
+                    <p class="vacio">Sin turnos. Agrega uno para que sus trabajadores puedan marcar.</p>
                 @endforelse
             </div>
             @if($admin)
-                <p style="margin-top:12px">
-                    <button type="button" class="peligro" data-accion="{{ route('configuracion.turnos.desactivar', $empresa) }}"
+                <div class="opciones">
+                    @if($activas->count() > 1)<button type="button" class="enlace" data-copiar="{{ $empresa->id }}" data-nombre="{{ $empresa->nombre }}">Copiar turnos de otra empresa</button>@endif
+                    <button type="button" class="enlace rojo" data-accion="{{ route('configuracion.turnos.desactivar', $empresa) }}"
                         data-confirmar="¿Desactivar {{ $empresa->nombre }}? Sus trabajadores no podrán marcar. El historial se conserva.">Desactivar empresa</button>
-                </p>
+                </div>
             @endif
         </section>
     @empty
-        <p class="bloque">Aún no hay empresas activas. Agrega la primera para crear sus turnos.</p>
+        <p class="vacio">Aún no hay empresas activas. Agrega la primera para crear sus turnos.</p>
     @endforelse
 
     @if($admin && $inactivas->isNotEmpty())
-        <details class="bloque">
+        <details class="desactivadas desplegable">
             <summary>Empresas desactivadas ({{ $inactivas->count() }})</summary>
-            @foreach($inactivas as $empresa)
-                <div class="fila extremos" style="padding:6px 0">
-                    <span>{{ $empresa->nombre }}</span>
-                    <button type="button" data-accion="{{ route('configuracion.turnos.reactivar', $empresa) }}">Reactivar</button>
-                </div>
-            @endforeach
+            <ul>
+                @foreach($inactivas as $empresa)
+                    <li><span>{{ $empresa->nombre }}</span><button type="button" class="b claro" data-accion="{{ route('configuracion.turnos.reactivar', $empresa) }}">Reactivar</button></li>
+                @endforeach
+            </ul>
         </details>
     @endif
 
@@ -77,22 +71,25 @@
             <h2 id="titulo-turno">Agregar turno</h2>
             <form id="form-turno" class="campos">
                 <input type="hidden" name="id"><input type="hidden" name="empresa_id">
-                <label>Nombre <input name="nombre" maxlength="60" required placeholder="Ej: Noche"></label>
-                <div class="campos dos">
+                <div id="vista-franja"></div>
+                <p id="vista-previa" class="frase" aria-live="polite">Completa entrada y salida.</p>
+                <label>Nombre <input name="nombre" maxlength="60" required placeholder="Ej: Noche" autocomplete="off"></label>
+                <div class="tres">
                     <label>Entrada <input type="time" name="hora_entrada" required></label>
                     <label>Salida <input type="time" name="hora_salida" required></label>
+                    <label>Extra hasta <input type="time" name="extras_hasta"></label>
                 </div>
-                <label>Horas extra hasta <input type="time" name="extras_hasta"><small>Déjalo vacío si el turno no tiene horas extra.</small></label>
-                <p id="vista-previa" class="vista-previa" aria-live="polite">Completa entrada y salida.</p>
-                <details>
-                    <summary>Avanzado</summary>
-                    <div class="campos dos">
-                        <label>Tolerancia (min) <input type="number" name="tolerancia_min" min="0" max="240" value="30" required><small>Antes y después de cada rango.</small></label>
-                        <label>Margen de hora extra (min) <input type="number" name="margen_extra_min" min="0" max="59" value="10" required><small>Con 10, marcar 50 minutos cuenta 1 hora.</small></label>
+                <p class="suave">Deja «Extra hasta» vacío si el turno no tiene horas extra.</p>
+                <details class="desplegable">
+                    <summary>Tolerancia y horas extra</summary>
+                    <div class="campos">
+                        <label>Tolerancia en minutos <input type="number" name="tolerancia_min" min="0" max="240" value="30" required><small>Se puede marcar esos minutos antes y después de cada rango.</small></label>
+                        <label>Margen de hora extra en minutos <input type="number" name="margen_extra_min" min="0" max="59" value="10" required><small>Con 10, marcar 50 minutos cuenta 1 hora.</small></label>
                     </div>
                 </details>
                 <p class="error" role="alert"></p>
-                <div class="fila"><button class="principal" type="submit">Guardar turno</button><button type="button" data-cerrar>Cancelar</button></div>
+                <div class="guardar"><button class="b" type="submit">Guardar turno</button><button type="button" class="b claro" data-cerrar>Cancelar</button></div>
+                <button type="button" class="enlace rojo" id="estado-turno">Desactivar turno</button>
             </form>
         </dialog>
 
@@ -101,7 +98,7 @@
             <form id="form-empresa" class="campos">
                 <label>Nombre <input name="nombre_empresa" maxlength="255" required autocomplete="off"><small>Se crea con turnos Día y Noche, que puedes editar.</small></label>
                 <p class="error" role="alert"></p>
-                <div class="fila"><button class="principal" type="submit">Agregar empresa</button><button type="button" data-cerrar>Cancelar</button></div>
+                <div class="guardar"><button class="b" type="submit">Agregar empresa</button><button type="button" class="b claro" data-cerrar>Cancelar</button></div>
             </form>
         </dialog>
 
@@ -116,7 +113,7 @@
                     <small>Los turnos con el mismo nombre no se reemplazan.</small>
                 </label>
                 <p class="error" role="alert"></p>
-                <div class="fila"><button class="principal" type="submit">Copiar turnos</button><button type="button" data-cerrar>Cancelar</button></div>
+                <div class="guardar"><button class="b" type="submit">Copiar turnos</button><button type="button" class="b claro" data-cerrar>Cancelar</button></div>
             </form>
         </dialog>
     @endif
@@ -124,6 +121,6 @@
 
 @if($admin)
     @push('scripts')
-        <script src="{{ asset('js/turnos.js') }}?v={{ filemtime(public_path('js/turnos.js')) }}"></script>
+        <x-script nombre="turnos"/>
     @endpush
 @endif

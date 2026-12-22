@@ -13,22 +13,39 @@ document.addEventListener('click', (evento) => {
     const boton = evento.target.closest('[data-corregir]');
     if (!boton) return;
     const { persona, dia, tieneExtras, ...valores } = JSON.parse(boton.dataset.corregir);
-    formCorregir.reset();
-    formCorregir.querySelector('.error').textContent = '';
+    abrirDialogo('dialogo-corregir');
     for (const [campo, valor] of Object.entries(valores)) formCorregir.elements[campo].value = valor;
     document.getElementById('corregir-quien').textContent = `${persona}. Turno del ${dia}.`;
     document.getElementById('campo-extra').hidden = !tieneExtras;
     alternarAnular();
-    document.getElementById('dialogo-corregir').showModal();
 });
 
 enviarFormulario(formCorregir, ({ id, anular, ingreso, salida, extra, motivo, password }) => anular
     ? [`/jornadas/${id}/anular`, 'POST', { motivo, password }]
     : [`/jornadas/${id}`, 'PUT', { ingreso, salida: salida || null, extra: extra || null, motivo, password }]);
 
-document.getElementById('abrir-eliminar').addEventListener('click', () => {
-    formEliminar.reset();
-    formEliminar.querySelector('.error').textContent = '';
-    document.getElementById('dialogo-eliminar').showModal();
-});
 enviarFormulario(formEliminar, (datos) => ['/historial-asistencia/eliminar-todo', 'DELETE', datos]);
+
+// Excel: rangos rápidos en hora de este equipo. Al enviar se cierra, porque la descarga no cambia de página.
+const formExcel = document.getElementById('form-excel');
+const comoFecha = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const RANGOS = {
+    hoy: (h) => [h, h],
+    semana: (h) => [new Date(h.getFullYear(), h.getMonth(), h.getDate() - (h.getDay() + 6) % 7), h],
+    mes: (h) => [new Date(h.getFullYear(), h.getMonth(), 1), h],
+    'mes-pasado': (h) => [new Date(h.getFullYear(), h.getMonth() - 1, 1), new Date(h.getFullYear(), h.getMonth(), 0)],
+    todo: () => [null, null],
+};
+function marcarRango(elegido) {
+    formExcel.querySelectorAll('[data-rango]').forEach((b) => b.setAttribute('aria-pressed', b === elegido));
+}
+formExcel.addEventListener('click', (evento) => {
+    const boton = evento.target.closest('[data-rango]');
+    if (!boton) return;
+    const [desde, hasta] = RANGOS[boton.dataset.rango](new Date());
+    formExcel.elements.desde.value = desde ? comoFecha(desde) : '';
+    formExcel.elements.hasta.value = hasta ? comoFecha(hasta) : '';
+    marcarRango(boton);
+});
+formExcel.addEventListener('input', () => marcarRango(null));
+formExcel.addEventListener('submit', () => formExcel.closest('dialog').close());

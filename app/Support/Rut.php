@@ -11,4 +11,16 @@ final class Rut
 
         return preg_replace('/^(\d{7,8})([\dK])$/', '$1-$2', $rut);
     }
+
+    /** Comprueba el dígito verificador de un RUT normalizado. */
+    public static function valido(string $rut): bool
+    {
+        [$numero, $digito] = explode('-', $rut) + ['', ''];
+        $suma = 0;
+        foreach (array_reverse(str_split($numero)) as $i => $cifra) {
+            $suma += (int) $cifra * ($i % 6 + 2);
+        }
+
+        return $digito === ['0', 'K', '9', '8', '7', '6', '5', '4', '3', '2', '1'][$suma % 11];
+    }
 }

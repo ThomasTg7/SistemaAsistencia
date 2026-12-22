@@ -7,6 +7,7 @@ use App\Http\Controllers\AsistenciaController;
 use App\Http\Controllers\HistorialController;
 use App\Http\Controllers\ConfiguracionTurnosController;
 use App\Http\Controllers\Auth\LoginController;
+use App\Http\Controllers\ImportarPersonasController;
 use App\Http\Controllers\InicioController;
 use App\Http\Controllers\JornadaController;
 use App\Http\Controllers\TurnoController;
@@ -35,11 +36,14 @@ Route::middleware(['auth'])->group(function () {
     Route::redirect('/', '/inicio', 301);
 
     Route::get('/inicio', [InicioController::class, 'index'])->name('inicio');
+    Route::get('/cuenta', [InicioController::class, 'cuenta'])->name('cuenta');
 
     // Rutas para trabajadores (acceso general)
     Route::get('/trabajadores', [TrabajadorController::class, 'index'])->name('trabajadores.index');
     Route::post('/trabajadores', [TrabajadorController::class, 'store'])->name('trabajadores.store');
-    Route::get('/trabajadores/{id}', [TrabajadorController::class, 'getTrabajador'])->name('trabajadores.get');
+    Route::get('/trabajadores/{id}', [TrabajadorController::class, 'getTrabajador'])->whereNumber('id')->name('trabajadores.get');
+    Route::get('/trabajadores/{trabajador}/ficha', [TrabajadorController::class, 'ficha'])->name('trabajadores.ficha');
+    Route::get('/trabajadores/{trabajador}/qr', [TrabajadorController::class, 'qr'])->name('trabajadores.qr');
 
     // Rutas para registro de asistencia (acceso general)
     Route::get('/registro-asistencia', [AsistenciaController::class, 'index'])->name('asistencia.index');
@@ -67,6 +71,8 @@ Route::middleware(['auth', 'role:admin'])->group(function () {
     Route::post('/password/change', [LoginController::class, 'changePassword'])->name('password.change');
 
     // ✅ Trabajadores: actualizar y eliminar (solo admin)
+    Route::get('/trabajadores/plantilla', [ImportarPersonasController::class, 'plantilla'])->name('trabajadores.plantilla');
+    Route::post('/trabajadores/importar', [ImportarPersonasController::class, 'importar'])->name('trabajadores.importar');
     Route::put('/trabajadores/update', [TrabajadorController::class, 'update'])->name('trabajadores.update');
     Route::delete('/trabajadores/destroy', [TrabajadorController::class, 'destroy'])->name('trabajadores.destroy');
     Route::post('/trabajadores/{trabajador}/cambios-turno', [TrabajadorController::class, 'guardarCambioTurno'])->name('trabajadores.cambios.store');

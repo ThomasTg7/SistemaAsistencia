@@ -31,7 +31,6 @@ class TrabajadorTurnoTest extends TestCase
         parent::setUp();
         // Los QR de prueba no deben quedar en public/ del proyecto.
         $this->publico = sys_get_temp_dir().'/asistencia-'.uniqid();
-        File::copyDirectory(public_path('js'), $this->publico.'/js');
         $this->app->usePublicPath($this->publico);
 
         $empresa = $this->crearEmpresa();
@@ -155,8 +154,33 @@ class TrabajadorTurnoTest extends TestCase
         $this->crearTrabajador($this->noche);
         $this->dia->update(['activo' => false]);
 
-        $this->get('/trabajadores')->assertOk()->assertSee('<strong>Turno:</strong> Noche', false)
-            ->assertDontSee('>Día</option>', false);
+        $this->get('/trabajadores')->assertOk()->assertSee('Noche, Prize')->assertDontSee('>Día</option>', false);
+    }
+
+    public function test_la_ficha_muestra_datos_y_ultimos_dias(): void
+    {
+        $ana = $this->crearTrabajador($this->noche);
+        app(RegistrarMarca::class)->registrar($ana->rut, TipoMarca::Ingreso, $this->hora('2026-12-21 17:00'), OrigenMarca::Qr);
+
+        $this->get("/trabajadores/{$ana->id}/ficha")->assertOk()->assertSee('Ana María Soto Pérez')->assertSee('12345678-5')
+            ->assertSee('Editar datos')->assertSee('Lunes 21');
+        $this->actingAs($this->crearUsuario('coordinador'));
+        $this->get("/trabajadores/{$ana->id}/ficha")->assertOk()->assertDontSee('Editar datos');
+        $this->get('/trabajadores/999/ficha')->assertNotFound();
+    }
+
+    public function test_el_qr_se_genera_aunque_no_exista_la_imagen(): void
+    {
+        $ana = $this->crearTrabajador($this->noche);
+
+        $r = $this->get("/trabajadores/{$ana->id}/qr")->assertOk()->assertHeader('content-type', 'image/png');
+        $this->assertStringStartsWith("\x89PNG", $r->getContent());
+    }
+
+    public function test_rechaza_rut_con_digito_verificador_incorrecto(): void
+    {
+        $this->postJson('/trabajadores', $this->datos(['rut' => '12345678-9']))->assertUnprocessable()
+            ->assertJsonPath('errors.rut.0', 'El RUT 12345678-9 no es válido. Revisa el dígito verificador.');
     }
 
     public function test_mover_de_empresa_quita_los_cambios_pendientes_de_la_anterior(): void

@@ -1,93 +1,107 @@
 @extends('layouts.app')
 @section('titulo', 'Marcar asistencia')
+@section('clase', 'pagina-marcar')
+
+@php($admin = auth()->user()->isAdmin())
 
 @section('contenido')
-    <div class="marcaje">
-        <section class="visor" data-tipo="ingreso">
-            <video id="camara" autoplay playsinline muted></video>
-            <p id="camara-mensaje" class="camara-mensaje">Abriendo cámara…</p>
-            <p class="modo">Marcando: <strong id="modo">Ingreso</strong></p>
-            <div id="resultado" class="resultado" role="alert" hidden>
-                <p id="resultado-titulo" class="resultado-titulo"></p>
-                <p id="resultado-persona" class="resultado-persona"></p>
-                <p id="resultado-mensaje"></p>
-                <div class="fila" id="resultado-acciones" hidden>
-                    <button type="button" id="resultado-cerrar">Entendido</button>
-                    <a class="boton" id="resultado-sesion" href="{{ route('login') }}">Iniciar sesión</a>
-                </div>
+<div class="marcar">
+    <section class="camara" data-tipo="ingreso">
+        <video id="camara" autoplay playsinline muted></video>
+        <h1 class="que grande"><span class="solo-lector">Marcando: </span><span id="modo">Ingreso</span></h1>
+        <div class="marco" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+        <p id="camara-mensaje" class="guia">Abriendo cámara…</p>
+        <div id="resultado" class="resultado" role="alert" hidden>
+            <p id="resultado-titulo" class="grande"></p>
+            <p id="resultado-persona" class="persona"></p>
+            <p id="resultado-mensaje"></p>
+            <div class="botones" id="resultado-acciones" hidden>
+                <button type="button" class="b claro" id="resultado-cerrar">Entendido</button>
+                <a class="b claro" id="resultado-sesion" href="{{ route('login') }}">Iniciar sesión</a>
             </div>
-        </section>
+        </div>
+    </section>
 
-        <section class="controles">
-            <div class="tipos" role="group" aria-label="Qué se está marcando">
-                <button type="button" data-tipo="ingreso" aria-pressed="true">Ingreso</button>
-                <button type="button" data-tipo="salida" aria-pressed="false">Salida</button>
-                <button type="button" data-tipo="horas_extras" aria-pressed="false">Extra</button>
+    <section class="mandos">
+        <div class="tipos" role="group" aria-label="Qué se está marcando">
+            <button type="button" data-tipo="ingreso" aria-pressed="true">Ingreso</button>
+            <button type="button" data-tipo="salida" aria-pressed="false">Salida</button>
+            <button type="button" data-tipo="horas_extras" aria-pressed="false">Extra</button>
+        </div>
+
+        <button type="button" class="b claro abrir-rut">Marcar con RUT</button>
+        <form id="form-rut" class="con-rut" hidden>
+            {{-- El teclado de la pantalla reemplaza al del teléfono; en PC también se puede escribir. --}}
+            <input class="num" name="rut" required maxlength="20" inputmode="none" autocomplete="off" placeholder="RUT" aria-label="RUT">
+            <div class="teclado">
+                @foreach([1, 2, 3, 4, 5, 6, 7, 8, 9, 'K', 0] as $tecla)<button type="button" class="num" data-tecla="{{ $tecla }}">{{ $tecla }}</button>@endforeach
+                <button type="button" class="borrar" data-tecla="borrar">Borrar</button>
             </div>
+            <button type="submit" class="b" id="marcar-rut">Marcar ingreso</button>
+        </form>
 
-            <form id="form-rut" class="bloque campos">
-                <label>Marcar con RUT
-                    <input name="rut" required maxlength="20" autocomplete="off" autocapitalize="characters" placeholder="12345678-5">
-                </label>
-                <button type="submit" class="principal">Registrar</button>
-            </form>
+        <div class="otros">
+            <button type="button" class="enlace" data-abrir="dialogo-faltantes">Ver quién falta</button>
+            @if($admin)<button type="button" class="enlace" id="abrir-manual">Registro manual</button>@endif
+        </div>
 
-            <details class="bloque" id="faltantes">
-                <summary>Ver quién falta</summary>
-                <form id="form-faltantes" class="campos">
-                    <label>Turno
-                        <select name="turno_id" required>
-                            @foreach($empresas as $empresa)
-                                <optgroup label="{{ $empresa->nombre }}">
-                                    @foreach($empresa->turnos as $turno)<option value="{{ $turno->id }}">{{ $empresa->nombre }}: {{ $turno->nombre }}</option>@endforeach
-                                </optgroup>
-                            @endforeach
-                        </select>
-                    </label>
-                    <label>Marca
-                        <select name="tipo"><option value="ingreso">Ingreso</option><option value="salida">Salida</option><option value="horas_extras">Extra</option></select>
-                    </label>
-                    <button type="submit">Buscar</button>
-                </form>
-                <p id="faltantes-resumen" class="faltantes-resumen" role="status"></p>
-                <ul id="faltantes-lista" class="lista"></ul>
-            </details>
+        <div class="ultimas">
+            <h3>Últimas marcas</h3>
+            <ul id="ultimas" class="lista-simple">
+                @foreach($ultimas as $marca)<li><span>{{ $marca->trabajador->nombre_completo }}</span><span class="suave">{{ $marca->tipo->etiqueta() }} {{ $marca->marcada_at->format('H:i') }}</span></li>@endforeach
+            </ul>
+        </div>
+    </section>
+</div>
 
-            @if(auth()->user()->isAdmin())
-                <button type="button" id="abrir-manual">Registro manual</button>
-            @endif
-        </section>
-    </div>
+<dialog id="dialogo-faltantes">
+    <h2>Quién falta</h2>
+    <form id="form-faltantes" class="campos">
+        <label>Turno
+            <select name="turno_id" required>
+                @foreach($empresas as $empresa)
+                    <optgroup label="{{ $empresa->nombre }}">
+                        @foreach($empresa->turnos as $turno)<option value="{{ $turno->id }}">{{ $empresa->nombre }}: {{ $turno->nombre }}</option>@endforeach
+                    </optgroup>
+                @endforeach
+            </select>
+        </label>
+        <label>Marca
+            <select name="tipo"><option value="ingreso">Ingreso</option><option value="salida">Salida</option><option value="horas_extras">Extra</option></select>
+        </label>
+        <div class="guardar"><button type="submit" class="b">Ver lista</button><button type="button" class="b claro" data-cerrar>Cerrar</button></div>
+    </form>
+    <p id="faltantes-resumen" role="status" style="margin:18px 0 8px;font-weight:600"></p>
+    <ul id="faltantes-lista" class="lista-simple"></ul>
+</dialog>
 
-    @if(auth()->user()->isAdmin())
-        <dialog id="dialogo-manual">
-            <h2>Registro manual</h2>
-            <form id="form-manual" class="campos">
-                <label>RUT <input name="rut" required maxlength="20" autocomplete="off" placeholder="12345678-5"></label>
-                <label>Marca
-                    <select name="tipo"><option value="ingreso">Ingreso</option><option value="salida">Salida</option><option value="horas_extras">Extra</option></select>
-                </label>
-                <div class="campos dos">
-                    <label>Fecha <input type="date" name="fecha" required></label>
-                    <label>Hora <input type="time" name="hora" required></label>
-                </div>
-                <div id="manual-forzar" class="campos vista-previa" hidden>
-                    <p>La hora está fuera del turno. Para guardarla igual, completa estos datos.</p>
-                    <label>Día en que comenzó el turno <input type="date" name="fecha_jornada"></label>
-                    <label>Motivo <input name="motivo" maxlength="500"></label>
-                </div>
-                <p class="error" role="alert"></p>
-                <div class="fila"><button type="submit" class="principal">Guardar marca</button><button type="button" data-cerrar>Cancelar</button></div>
-            </form>
-        </dialog>
-    @endif
+@if($admin)
+    <dialog id="dialogo-manual">
+        <h2>Registro manual</h2>
+        <form id="form-manual" class="campos">
+            <label>RUT <input name="rut" required maxlength="20" autocomplete="off" placeholder="12345678-5"></label>
+            <label>Marca
+                <select name="tipo"><option value="ingreso">Ingreso</option><option value="salida">Salida</option><option value="horas_extras">Extra</option></select>
+            </label>
+            <div class="dos">
+                <label>Fecha <input type="date" name="fecha" required></label>
+                <label>Hora <input type="time" name="hora" required></label>
+            </div>
+            <div id="manual-forzar" class="campos" hidden>
+                <p class="frase">La hora está fuera del turno. Para guardarla igual, completa estos datos.</p>
+                <label>Día en que comenzó el turno <input type="date" name="fecha_jornada"></label>
+                <label>Motivo <input name="motivo" maxlength="500"></label>
+            </div>
+            <p class="error" role="alert"></p>
+            <div class="guardar"><button type="submit" class="b">Guardar marca</button><button type="button" class="b claro" data-cerrar>Cancelar</button></div>
+        </form>
+    </dialog>
+@endif
 @endsection
 
 @push('scripts')
     <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
-    <script src="{{ asset('js/asistencia.js') }}?v={{ filemtime(public_path('js/asistencia.js')) }}"></script>
-    <script src="{{ asset('js/modal_faltantes.js') }}?v={{ filemtime(public_path('js/modal_faltantes.js')) }}"></script>
-    @if(auth()->user()->isAdmin())
-        <script src="{{ asset('js/registro_extraordinario.js') }}?v={{ filemtime(public_path('js/registro_extraordinario.js')) }}"></script>
-    @endif
+    <x-script nombre="asistencia"/>
+    <x-script nombre="modal_faltantes"/>
+    @if($admin)<x-script nombre="registro_extraordinario"/>@endif
 @endpush

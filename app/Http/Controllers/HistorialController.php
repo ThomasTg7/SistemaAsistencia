@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Asistencia\EjeTurnos;
 use App\Asistencia\EstadoJornada;
 use App\Asistencia\ReporteAsistencia;
 use App\Asistencia\VentanaTurno;
@@ -10,6 +11,7 @@ use App\Models\Jornada;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
@@ -26,20 +28,52 @@ class HistorialController extends Controller
     public function index(Request $request): View
     {
         $filtros = $this->filtros($request);
+        $ahora = CarbonImmutable::now(VentanaTurno::ZONA);
+
+        // Sin una búsqueda, la pantalla abre en el último día con asistencia.
+        if (! $request->boolean('todos') && ! array_intersect_key($filtros, array_flip(['desde', 'hasta', 'rut', 'estado']))) {
+            $ultimo = Jornada::whereNotNull('ingreso_at')->where('fecha', '<=', $ahora->toDateString())->max('fecha');
+            $filtros += $ultimo ? array_fill_keys(['desde', 'hasta'], substr($ultimo, 0, 10)) : [];
+        }
+        $dia = ($filtros['desde'] ?? 0) === ($filtros['hasta'] ?? 1) ? $filtros['desde'] : null;
         $consulta = $this->reporte->consulta($filtros);
+        $jornadas = (clone $consulta)->with(['correcciones', 'marcas'])->paginate(50)->withQueryString();
 
         return view('historial_asistencia', [
             'filtros' => $filtros,
             'empresas' => Empresa::with(['turnos' => fn ($q) => $q->orderBy('hora_entrada')])->orderBy('nombre')->get(),
             'estados' => EstadoJornada::cases(),
-            'ahora' => CarbonImmutable::now(),
+            'ahora' => $ahora,
+            'dia' => $dia,
+            'dias' => $this->dias($dia, $ahora),
+            'eje' => EjeTurnos::para($jornadas->flatMap(fn (Jornada $j) => array_map(
+                fn ($hora) => $hora === null ? null : EjeTurnos::hora($j->fecha->toDateString(), $hora),
+                [$j->ingreso_at, $j->salida_at, $j->extra_at],
+            ))),
             'totales' => [
                 'jornadas' => (clone $consulta)->count(),
-                'completas' => (clone $consulta)->where('por_revisar', false)->whereNotNull('salida_at')->count(),
                 'horas_extra' => (int) (clone $consulta)->sum('horas_extra'),
-                'por_revisar' => (clone $consulta)->where('por_revisar', true)->count(),
+                'por_resolver' => (clone $consulta)->porResolver($ahora)->count(),
             ],
-            'jornadas' => $consulta->with('correcciones')->paginate(50)->withQueryString(),
+            'jornadas' => $jornadas,
+        ]);
+    }
+
+    /**
+     * Siete días, del más reciente al más antiguo, con el elegido a la vista.
+     *
+     * @return Collection<int, array{fecha: string, dia: CarbonImmutable, pendiente: bool}>
+     */
+    private function dias(?string $elegido, CarbonImmutable $ahora): Collection
+    {
+        $hoy = $ahora->startOfDay();
+        $ultimo = $elegido === null ? $hoy : CarbonImmutable::parse($elegido, VentanaTurno::ZONA)->addDays(3)->min($hoy);
+        $pendientes = Jornada::porResolver($ahora)
+            ->whereBetween('fecha', [$ultimo->subDays(6)->toDateString(), $ultimo->toDateString()])
+            ->get(['id', 'fecha'])->map(fn (Jornada $j) => $j->fecha->toDateString())->flip();
+
+        return collect(range(0, 6))->map(fn (int $i) => $ultimo->subDays($i))->map(fn (CarbonImmutable $dia) => [
+            'fecha' => $dia->toDateString(), 'dia' => $dia->locale('es'), 'pendiente' => $pendientes->has($dia->toDateString()),
         ]);
     }
 
@@ -79,7 +113,7 @@ class HistorialController extends Controller
             'rut' => 'nullable|string|max:60',
             'desde' => 'nullable|date_format:Y-m-d',
             'hasta' => 'nullable|date_format:Y-m-d',
-            'estado' => ['nullable', Rule::enum(EstadoJornada::class)],
+            'estado' => ['nullable', Rule::in([ReporteAsistencia::POR_RESOLVER, ...array_column(EstadoJornada::cases(), 'value')])],
         ]);
         if ($validador->fails()) {
             throw (new ValidationException($validador))->redirectTo(route('historial.index'));

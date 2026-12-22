@@ -8,6 +8,7 @@ use App\Asistencia\MarcaRechazada;
 use App\Casts\Fecha;
 use App\Casts\FechaHoraChile;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -91,6 +92,15 @@ class Jornada extends Model
             $this->tolerancia_min,
             $this->margen_extra_min,
         );
+    }
+
+    /** Sin salida y con la ventana cerrada, o con una extra que alguien debe revisar. */
+    public function scopePorResolver(Builder $consulta, CarbonImmutable $ahora): void
+    {
+        $consulta->whereNotNull('ingreso_at')->where(fn (Builder $q) => $q
+            ->where('por_revisar', true)
+            ->orWhere(fn (Builder $sin) => $sin->whereNull('salida_at')
+                ->where('cierra_at', '<', $ahora->utc()->startOfMinute()->toDateTimeString())));
     }
 
     public function estado(CarbonImmutable $ahora): EstadoJornada

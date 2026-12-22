@@ -2,7 +2,9 @@
 
 namespace App\Http\Controllers;
 
+use App\Asistencia\EjeTurnos;
 use App\Models\Empresa;
+use App\Models\Turno;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -17,7 +19,15 @@ class ConfiguracionTurnosController extends Controller
             ->orderBy('nombre')->get();
         [$activas, $inactivas] = $empresas->partition(fn (Empresa $e) => $e->is_active);
 
-        return view('configuracion_turnos', compact('activas', 'inactivas'));
+        // Fecha cualquiera, sin cambio de hora: aquí solo importa el horario de cada turno.
+        $fecha = '2026-01-15';
+        $eje = EjeTurnos::para($activas->flatMap->turnos->flatMap(function (Turno $turno) use ($fecha) {
+            $h = $turno->horarioPara($fecha);
+
+            return [EjeTurnos::hora($fecha, $h->inicio), EjeTurnos::hora($fecha, $h->extrasHasta ?? $h->fin)];
+        }));
+
+        return view('configuracion_turnos', compact('activas', 'inactivas', 'eje', 'fecha'));
     }
 
     public function crearEmpresa(Request $request): JsonResponse

@@ -15,19 +15,58 @@ function describirTurno(entrada, salida, extras) {
     return `${texto}, extras hasta ${dias[diaSalida + (extras < salida ? 1 : 0)]} ${extras}`;
 }
 
+/** Misma barra que dibuja el servidor (franja.blade.php), para verla mientras se edita. */
+function pintarFranja(entrada, salida, extras) {
+    const vista = document.getElementById('vista-franja');
+    vista.replaceChildren();
+    if (!entrada || !salida) return;
+    const numero = (texto) => Number(texto.slice(0, 2)) + Number(texto.slice(3)) / 60;
+    const inicio = numero(entrada);
+    let fin = numero(salida);
+    if (fin <= inicio) fin += 24;
+    let extra = extras ? numero(extras) : null;
+    while (extra !== null && extra <= fin) extra += 24;
+
+    const desde = Math.floor(Math.min(6, inicio));
+    const hasta = Math.ceil(Math.max(28, extra ?? fin));
+    const x = (h) => (h - desde) / (hasta - desde) * 100;
+    const poner = (padre, clase, a, b = null, texto = '') => {
+        const parte = crear('span', texto, clase);
+        parte.style.left = `${x(a)}%`;
+        if (b !== null) parte.style.width = `${x(b) - x(a)}%`;
+        padre.append(parte);
+    };
+    const franja = crear('span', '', 'franja');
+    const horas = crear('span', '', 'horas');
+    franja.append(crear('span', '', 'riel'));
+    poner(franja, extra ? 'tramo sigue' : 'tramo', inicio, fin);
+    if (extra) poner(franja, 'tramo extra', fin, extra);
+    poner(franja, 'media', 24);
+    for (let h = Math.ceil((desde + 1) / 8) * 8; h < hasta - 1; h += 8) {
+        poner(horas, '', h, null, h % 24 === 0 ? 'medianoche' : `${String(h % 24).padStart(2, '0')}:00`);
+    }
+    vista.append(franja, horas);
+}
+
 function actualizarVistaPrevia() {
     const { hora_entrada, hora_salida, extras_hasta } = formTurno.elements;
     document.getElementById('vista-previa').textContent = describirTurno(hora_entrada.value, hora_salida.value, extras_hasta.value);
+    pintarFranja(hora_entrada.value, hora_salida.value, extras_hasta.value);
 }
 
-function abrirTurno(titulo, valores) {
+function abrirTurno(titulo, { activo = null, ...valores }) {
     formTurno.reset();
     formTurno.querySelector('.error').textContent = '';
     formTurno.elements.id.value = '';
     for (const [campo, valor] of Object.entries(valores)) formTurno.elements[campo].value = valor;
     document.getElementById('titulo-turno').textContent = titulo;
+    const estado = document.getElementById('estado-turno');
+    estado.hidden = activo === null;
+    estado.textContent = activo ? 'Desactivar turno' : 'Activar turno';
+    estado.dataset.accion = `/turnos/${valores.id}/estado`;
     actualizarVistaPrevia();
     dialogoTurno.showModal();
+    dialogoTurno.scrollTop = 0;
 }
 
 formTurno.addEventListener('input', actualizarVistaPrevia);
@@ -41,9 +80,8 @@ enviarFormulario(formCopiar, ({ destino_id, origen_id }) => [`/empresas/${destin
 document.addEventListener('click', async (evento) => {
     const boton = evento.target.closest('button');
     if (!boton) return;
-    const { abrir, nuevoTurno, editarTurno, copiar, nombre, accion, confirmar } = boton.dataset;
+    const { nuevoTurno, editarTurno, copiar, nombre, accion, confirmar } = boton.dataset;
 
-    if (abrir) document.getElementById(abrir).showModal();
     if (nuevoTurno) abrirTurno('Agregar turno', { empresa_id: nuevoTurno });
     if (editarTurno) abrirTurno('Editar turno', JSON.parse(editarTurno));
     if (copiar) {
@@ -54,11 +92,13 @@ document.addEventListener('click', async (evento) => {
         formCopiar.elements.origen_id.value = opciones.find((o) => !o.disabled).value;
         document.getElementById('dialogo-copiar').showModal();
     }
-    if (accion && (!confirmar || confirm(confirmar))) {
+    if (accion && (!confirmar || await preguntar(confirmar, boton.textContent))) {
         boton.disabled = true;
         const r = await api(accion, 'POST', {});
         if (r.ok) return recargarCon(r.datos.message);
         boton.disabled = false;
-        avisar(r.datos.message, 'error');
+        // Dentro de un diálogo el aviso general quedaría tapado.
+        const error = boton.closest('dialog')?.querySelector('.error');
+        if (error) error.textContent = r.datos.message; else avisar(r.datos.message, 'error');
     }
 });

@@ -1,6 +1,6 @@
 // Pantalla de marcaje.
 const NOMBRES = { ingreso: 'Ingreso', salida: 'Salida', horas_extras: 'Extra' };
-const visor = document.querySelector('.visor');
+const visor = document.querySelector('.camara');
 const video = document.getElementById('camara');
 const resultado = document.getElementById('resultado');
 const acciones = document.getElementById('resultado-acciones');
@@ -17,6 +17,7 @@ function elegirTipo(nuevo) {
     ultimoQr = null;          // Cambiar de tipo permite pasar de nuevo la misma credencial.
     visor.dataset.tipo = nuevo;
     document.getElementById('modo').textContent = NOMBRES[nuevo];
+    document.getElementById('marcar-rut').textContent = `Marcar ${NOMBRES[nuevo].toLowerCase()}`;
     document.querySelectorAll('.tipos button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.tipo === nuevo));
     sessionStorage.setItem('tipoMarca', nuevo);
 }
@@ -51,7 +52,6 @@ function mostrarResultado({ clase, titulo, persona = '', mensaje, fijo = false, 
     acciones.hidden = !fijo || sinCierre;
     document.getElementById('resultado-sesion').hidden = !sesionVencida;
     resultado.hidden = false;
-    visor.scrollIntoView({ block: 'nearest' });
     if (clase !== 'espera') sonar(clase === 'exito');
     if (!fijo) relojResultado = setTimeout(() => { resultado.hidden = true; }, 2500);
 }
@@ -68,6 +68,7 @@ async function registrar(rut, origen) {
     if (r.ok) {
         const { nombres, apellidos } = r.datos.data;
         mostrarResultado({ clase: 'exito', titulo: 'Registrado', persona: `${nombres} ${apellidos}`, mensaje: r.datos.message });
+        agregarUltima(`${nombres} ${apellidos}`, `${NOMBRES[r.datos.data.tipo]} ${r.datos.data.hora}`);
     } else if (r.estado === 422) {
         mostrarResultado({ clase: 'rechazo', titulo: 'No corresponde', mensaje: r.datos.message });
     } else {
@@ -85,10 +86,38 @@ document.getElementById('resultado-cerrar').addEventListener('click', () => {
     ocupado = false;
 });
 
+function agregarUltima(nombre, texto) {
+    const lista = document.getElementById('ultimas');
+    const fila = crear('li');
+    fila.append(crear('span', nombre), crear('span', texto, 'suave'));
+    lista.prepend(fila);
+    [...lista.children].slice(5).forEach((f) => f.remove());
+}
+
+// ---- RUT con teclado en pantalla ----
 const formRut = document.getElementById('form-rut');
+const campoRut = formRut.elements.rut;
+
+/** "123456785" se muestra como "12.345.678-5". */
+function escribirRut(texto) {
+    const limpio = texto.toUpperCase().replace(/[^0-9K]/g, '').slice(0, 9);
+    campoRut.value = limpio.length < 2 ? limpio : `${limpio.slice(0, -1).replace(/\B(?=(\d{3})+$)/g, '.')}-${limpio.slice(-1)}`;
+}
+campoRut.addEventListener('input', () => escribirRut(campoRut.value));
+formRut.addEventListener('click', (evento) => {
+    const tecla = evento.target.closest('[data-tecla]')?.dataset.tecla;
+    if (!tecla) return;
+    const actual = campoRut.value.replace(/[.-]/g, '');
+    escribirRut(tecla === 'borrar' ? actual.slice(0, -1) : actual + tecla);
+});
+document.querySelector('.abrir-rut').addEventListener('click', () => conTransicion(() => {
+    formRut.hidden = false;
+    document.body.classList.add('con-teclado');
+}));
+
 formRut.addEventListener('submit', async (evento) => {
     evento.preventDefault();
-    const rut = formRut.elements.rut.value.trim();
+    const rut = campoRut.value.trim();
     if (!rut || ocupado) return;
     await registrar(rut, 'rut');
     if (resultado.dataset.clase === 'exito') formRut.reset();
@@ -120,7 +149,7 @@ async function abrirCamara() {
     try {
         if (typeof jsQR === 'undefined') throw new Error('Lector no disponible');
         video.srcObject = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
-        mensaje.hidden = true;
+        mensaje.textContent = 'Acerca el QR de la credencial';
         setInterval(leerQr, 125);
     } catch {
         mensaje.textContent = 'No se pudo abrir la cámara. Puedes marcar con RUT.';

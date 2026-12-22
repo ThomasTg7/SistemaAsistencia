@@ -15,6 +15,9 @@ use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 /** Fuente única de datos para historial, Excel y correo diario. */
 final class ReporteAsistencia
 {
+    /** Filtro que reúne las jornadas incompletas y las que están por revisar. */
+    public const POR_RESOLVER = 'por_resolver';
+
     private const SIN_REGISTRO = 'S/R';
 
     /**
@@ -33,6 +36,10 @@ final class ReporteAsistencia
             ->when($filtros['hasta'] ?? null, fn (Builder $q, $fecha) => $q->where('fecha', '<=', $fecha))
             ->when($filtros['rut'] ?? null, fn (Builder $q, $texto) => $q->whereHas('trabajador', fn (Builder $t) => $t->buscar($texto)))
             ->orderByDesc('fecha')->orderByDesc('id');
+
+        if (($filtros['estado'] ?? null) === self::POR_RESOLVER) {
+            return $consulta->porResolver(CarbonImmutable::now());
+        }
 
         return $this->filtrarEstado($consulta, EstadoJornada::tryFrom($filtros['estado'] ?? ''));
     }

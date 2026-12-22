@@ -17,9 +17,16 @@ final class CodigoQr
     {
         $ruta = "qrcodes/$rut.png";
         File::ensureDirectoryExists(public_path('qrcodes'));
-        $qr = new QrCode($rut, new Encoding('UTF-8'), ErrorCorrectionLevel::High, 300, 10, RoundBlockSizeMode::Margin);
-        File::put(public_path($ruta), (new PngWriter)->write($qr)->getString());
+        File::put(public_path($ruta), self::png($rut));
 
         return $ruta;
+    }
+
+    /** Contenido de la imagen, sin guardarla. */
+    public static function png(string $rut): string
+    {
+        $qr = new QrCode($rut, new Encoding('UTF-8'), ErrorCorrectionLevel::High, 300, 10, RoundBlockSizeMode::Margin);
+
+        return (new PngWriter)->write($qr)->getString();
     }
 }

@@ -2,20 +2,28 @@
 
 namespace App\Http\Controllers;
 
+use App\Asistencia\EjeTurnos;
+use App\Asistencia\TableroTurnos;
 use App\Asistencia\TurnoVigente;
+use App\Asistencia\VentanaTurno;
 use App\Models\Trabajador;
 use App\Models\Empresa;
 use App\Models\CambioTurno;
+use App\Models\Jornada;
 use App\Models\Turno;
+use App\Personas\ReglasPersona;
 use App\Support\CodigoQr;
 use App\Support\Rut;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Facades\DB; // Importar DB para transacciones
 use Illuminate\Support\Facades\Log; // Importar Log
 use Illuminate\Validation\Rule;
+use Illuminate\View\View;
 
 class TrabajadorController extends Controller
 {
@@ -34,39 +42,40 @@ class TrabajadorController extends Controller
             $query->where('empresa_id', $request->empresa_id);
         }
 
-        $trabajadores = $query->orderBy('apellidos', 'asc')->get();
-        
-        // 1. Para el filtro de búsqueda (Activas + Inactivas con trabajadores)
-        $empresas_para_filtro = Empresa::where(function ($query) {
-                                        // Opción 1: La empresa está activa
-                                        $query->where('is_active', 1)
-                                              // Opción 2: La empresa está inactiva PERO tiene trabajadores
-                                              ->orWhere(function ($subQuery) {
-                                                  $subQuery->where('is_active', 0)
-                                                           ->has('trabajadores');
-                                              });
-                                    })
-                                    ->orderBy('nombre')
-                                    ->get();
-
-        // 2. Para el modal de CREAR (Solo Activas)
-        $empresas_activas = Empresa::where('is_active', 1)->orderBy('nombre')->get();
-
-        // 3. Para el modal de EDICIÓN (TODAS, para mostrar la selección actual aunque sea inactiva)
-        $empresas_todas = Empresa::orderBy('nombre')->get();
-
-
         return view('trabajadores', [
-            'trabajadores' => $trabajadores,
-            'empresas' => $empresas_para_filtro, // Usada en el filtro de búsqueda
-            'empresas_activas' => $empresas_activas, // Usada en el modal de CREAR
-            'empresas_todas' => $empresas_todas, // Usada en el modal de EDITAR
+            'trabajadores' => $query->orderBy('nombres')->orderBy('apellidos')->get(),
+            'estados' => (new TableroTurnos(CarbonImmutable::now()))->personas(),
+            // Las desactivadas siguen visibles para no perder la empresa actual de sus trabajadores.
+            'empresas' => Empresa::orderBy('nombre')->get(),
             'turnos' => Turno::where('activo', true)->orderBy('hora_entrada')->get(),
-            'filtros' => [
-                'buscar_rut' => $request->buscar_rut,
-                'empresa_id' => $request->empresa_id
-            ]
+            'filtros' => ['buscar_rut' => $request->buscar_rut, 'empresa_id' => $request->empresa_id],
         ]);
+    }
+
+    /** Ficha que se abre dentro de la pantalla Personas. */
+    public function ficha(Trabajador $trabajador): View
+    {
+        $trabajador->load(['empresa', 'turnoHabitual']);
+        $jornadas = $trabajador->jornadas()->whereNotNull('ingreso_at')->orderByDesc('fecha')->limit(5)->get();
+
+        return view('personas.ficha', [
+            'persona' => $trabajador,
+            'estado' => (new TableroTurnos(CarbonImmutable::now()))->personas()[$trabajador->id] ?? null,
+            'ahora' => CarbonImmutable::now(VentanaTurno::ZONA),
+            'jornadas' => $jornadas,
+            'eje' => EjeTurnos::para($jornadas->flatMap(fn (Jornada $j) => array_map(
+                fn ($hora) => $hora === null ? null : EjeTurnos::hora($j->fecha->toDateString(), $hora),
+                [$j->ingreso_at, $j->salida_at, $j->extra_at],
+            ))),
+            'cambios' => $trabajador->cambiosTurno()->with('turno')->where('fecha', '>=', TurnoVigente::hoy())->orderBy('fecha')->get(),
+            'turnos' => Turno::where('empresa_id', $trabajador->empresa_id)->where('activo', true)->orderBy('hora_entrada')->get(),
+        ]);
+    }
+
+    /** Imagen QR de la credencial, generada al momento. */
+    public function qr(Trabajador $trabajador): Response
+    {
+        return response(CodigoQr::png($trabajador->rut), 200, ['Content-Type' => 'image/png', 'Cache-Control' => 'private, max-age=3600']);
     }
 
     /**
@@ -78,20 +87,11 @@ class TrabajadorController extends Controller
 
         $validator = Validator::make($request->all(), [
             'empresa_id' => 'required|exists:empresas,id,is_active,1',
-            'nombres' => 'required|string|max:255',
-            'apellidos' => 'required|string|max:255',
-            'rut' => ['required', 'regex:/^\d{7,8}-[\dK]$/', 'unique:trabajadores,rut'],
-            'fecha_ingreso' => 'required|date',
+            'rut' => [...ReglasPersona::rut(), 'unique:trabajadores,rut'],
             'turno_id' => $this->reglaTurno($request->input('empresa_id')),
-            'banco' => 'nullable|string|max:100',
             'banco_otro' => 'nullable|string|max:100',
-            'tipo_cuenta' => 'nullable|string|max:50',
-            'numero_cuenta' => 'nullable|string|max:50',
-            'numero_contacto' => 'nullable|string|max:20',
-            'domicilio' => 'nullable|string|max:255',
-            'afp' => 'nullable|string|max:100',
-            'sistema_salud' => 'nullable|in:FONASA,ISAPRE',
-        ], ['rut.regex' => 'Escribe el RUT como 12345678-5.']);
+            ...ReglasPersona::datos(),
+        ], ReglasPersona::MENSAJES);
 
         if ($validator->fails()) {
             if ($request->expectsJson()) {
@@ -150,19 +150,10 @@ class TrabajadorController extends Controller
         $validator = Validator::make($request->all(), [
             'id' => 'required|exists:trabajadores,id',
             'empresa_id' => 'required|exists:empresas,id',
-            'nombres' => 'required|string|max:255',
-            'apellidos' => 'required|string|max:255',
-            'fecha_ingreso' => 'required|date',
             'turno_id' => $this->reglaTurno($request->input('empresa_id')),
-            'banco' => 'nullable|string|max:100',
             'banco_otro' => 'nullable|string|max:100',
-            'tipo_cuenta' => 'nullable|string|max:50',
-            'numero_cuenta' => 'nullable|string|max:50',
-            'numero_contacto' => 'nullable|string|max:20',
-            'domicilio' => 'nullable|string|max:255',
-            'afp' => 'nullable|string|max:100',
-            'sistema_salud' => 'nullable|in:FONASA,ISAPRE',
-        ]);
+            ...ReglasPersona::datos(),
+        ], ReglasPersona::MENSAJES);
 
         if ($validator->fails()) {
             if ($request->expectsJson()) {

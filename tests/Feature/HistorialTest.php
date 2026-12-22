@@ -7,6 +7,7 @@ use App\Asistencia\RegistrarMarca;
 use App\Asistencia\TipoMarca;
 use App\Models\Jornada;
 use App\Models\Turno;
+use App\Models\Trabajador;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Mail\Events\MessageSending;
@@ -40,10 +41,38 @@ class HistorialTest extends TestCase
     public function test_muestra_una_fila_por_jornada_con_totales(): void
     {
         $this->get('/historial-asistencia')->assertOk()
-            ->assertSeeInOrder(['Soto Pérez, Ana María', '21/12/2026', '17:05', '00:58', '01:55', 'Completa'])
-            ->assertViewHas('totales', ['jornadas' => 1, 'completas' => 1, 'horas_extra' => 1, 'por_revisar' => 0]);
+            ->assertSeeInOrder(['Ana María Soto Pérez', '17:05', '01:55', '1 hora extra', '12345678-5', '00:58'])
+            ->assertViewHas('totales', ['jornadas' => 1, 'horas_extra' => 1, 'por_resolver' => 0]);
         $this->get('/historial-asistencia?estado=incompleta')->assertOk()->assertSee('No hay jornadas con estos filtros');
         $this->get('/historial-asistencia/tabla-asistencias')->assertRedirect('/historial-asistencia');
+    }
+
+    public function test_abre_en_el_ultimo_dia_con_asistencia(): void
+    {
+        app(RegistrarMarca::class)->registrar('12345678-5', TipoMarca::Ingreso, $this->hora('2026-12-18 17:00'), OrigenMarca::Qr);
+
+        $this->get('/historial-asistencia')->assertViewHas('dia', '2026-12-21')->assertViewHas('totales', fn ($t) => $t['jornadas'] === 1);
+        $this->get('/historial-asistencia?todos=1')->assertViewHas('dia', null)->assertViewHas('totales', fn ($t) => $t['jornadas'] === 2);
+        $this->get('/historial-asistencia?rut=soto')->assertViewHas('dia', null)->assertViewHas('totales', fn ($t) => $t['jornadas'] === 2);
+        $this->get('/historial-asistencia?estado=por_resolver')->assertViewHas('totales', fn ($t) => $t['jornadas'] === 1 && $t['por_resolver'] === 1);
+        $this->get('/historial-asistencia')->assertViewHas('dias', fn ($d) => $d->firstWhere('fecha', '2026-12-18')['pendiente'] && ! $d->firstWhere('fecha', '2026-12-21')['pendiente']);
+    }
+
+    public function test_busca_por_rut_o_nombre_sin_importar_formato_ni_tildes(): void
+    {
+        foreach (['12.345.678-5', '123456785', '12345678', 'Ana', 'soto PEREZ', 'pérez, maría'] as $texto) {
+            $this->assertSame(1, Trabajador::buscar($texto)->count(), $texto);
+        }
+        foreach (['87654321', 'Ana Rojas', '%'] as $texto) {
+            $this->assertSame(0, Trabajador::buscar($texto)->count(), $texto);
+        }
+    }
+
+    public function test_muestra_el_motivo_de_un_registro_manual(): void
+    {
+        app(RegistrarMarca::class)->registrar('12345678-5', TipoMarca::Ingreso, $this->hora('2026-12-20 16:00'), OrigenMarca::Manual, 'admin', '2026-12-20', 'Sin credencial');
+
+        $this->get('/historial-asistencia?desde=2026-12-20&hasta=2026-12-20')->assertSee('Registro manual: Sin credencial')->assertSee('Ingresado a mano');
     }
 
     public function test_filtros_invalidos_no_rompen_la_pantalla(): void

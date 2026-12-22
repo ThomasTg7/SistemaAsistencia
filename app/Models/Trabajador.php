@@ -6,6 +6,7 @@ use App\Support\Rut;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Str;
 
 class Trabajador extends Model
 {
@@ -89,9 +90,16 @@ class Trabajador extends Model
             return;
         }
 
-        foreach (preg_split('/[\s,]+/u', $texto, -1, PREG_SPLIT_NO_EMPTY) as $palabra) {
-            $consulta->where(fn (Builder $q) => $q
-                ->where('nombres', 'like', "%$palabra%")->orWhere('apellidos', 'like', "%$palabra%"));
-        }
+        // Se compara aquí para ignorar tildes igual en cualquier base de datos.
+        $palabras = preg_split('/[\s,]+/', self::sinTildes($texto), -1, PREG_SPLIT_NO_EMPTY);
+        $ids = self::query()->toBase()->get(['id', 'nombres', 'apellidos'])
+            ->filter(fn ($t) => Str::containsAll(self::sinTildes("$t->nombres $t->apellidos"), $palabras))
+            ->pluck('id');
+        $consulta->whereIntegerInRaw($consulta->qualifyColumn('id'), $ids);
+    }
+
+    private static function sinTildes(string $texto): string
+    {
+        return Str::lower(Str::ascii($texto));
     }
 }

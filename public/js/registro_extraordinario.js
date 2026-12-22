@@ -12,10 +12,8 @@ function pedirMotivo(visible) {
 }
 
 document.getElementById('abrir-manual').addEventListener('click', () => {
-    formManual.reset();
-    formManual.querySelector('.error').textContent = '';
     pedirMotivo(false);
-    dialogoManual.showModal();
+    abrirDialogo('dialogo-manual');
 });
 
 // Cambiar la marca vuelve a comprobar la ventana del turno.
@@ -38,7 +36,7 @@ formManual.addEventListener('submit', async (evento) => {
         avisar(`${r.datos.data.nombres} ${r.datos.data.apellidos}: ${r.datos.message}`);
         return;
     }
-    error.textContent = r.datos.errors ? Object.values(r.datos.errors).flat().join(' ') : r.datos.message;
+    error.textContent = textoError(r);
     if (r.datos.fuera_de_ventana) {
         pedirMotivo(true);
         formManual.elements.fecha_jornada.value = datos.fecha;

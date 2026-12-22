@@ -19,7 +19,7 @@ formFaltantes.addEventListener('submit', async (evento) => {
         : trabajadores.length === 0 ? `No falta nadie. Turno del ${dia}.` : `Faltan ${trabajadores.length} de ${total}. Turno del ${dia}.`;
     lista.append(...trabajadores.map((t) => {
         const fila = crear('li');
-        fila.append(crear('span', `${t.apellidos}, ${t.nombres}`), crear('span', t.rut, 'suave'));
+        fila.append(crear('span', `${t.nombres} ${t.apellidos}`), crear('span', t.rut, 'suave'));
         return fila;
     }));
 });

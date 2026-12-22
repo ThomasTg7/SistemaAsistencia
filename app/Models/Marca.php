@@ -23,6 +23,11 @@ class Marca extends Model
         'marcada_at' => FechaHoraChile::class,
     ];
 
+    public function trabajador(): BelongsTo
+    {
+        return $this->belongsTo(Trabajador::class);
+    }
+
     public function jornada(): BelongsTo
     {
         return $this->belongsTo(Jornada::class);

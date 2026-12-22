@@ -11,6 +11,7 @@ use App\Asistencia\TurnoVigente;
 use App\Asistencia\VentanaTurno;
 use App\Models\Empresa;
 use App\Models\Jornada;
+use App\Models\Marca;
 use App\Models\Trabajador;
 use App\Models\Turno;
 use Carbon\CarbonImmutable;
@@ -31,7 +32,9 @@ class AsistenciaController extends Controller
             ->with(['turnos' => fn ($q) => $q->where('activo', true)->orderBy('hora_entrada')])
             ->get();
 
-        return view('registro_asistencia', compact('empresas'));
+        $ultimas = Marca::with('trabajador')->where('origen', '!=', OrigenMarca::Automatica)->orderByDesc('id')->limit(5)->get();
+
+        return view('registro_asistencia', compact('empresas', 'ultimas'));
     }
 
     /** Marca por QR o RUT, con la hora del servidor. */
