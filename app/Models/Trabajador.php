@@ -17,13 +17,12 @@ class Trabajador extends Model
      */
     protected $fillable = [
         'empresa_id',
+        'turno_id',
         'nombres',
         'apellidos',
         'rut',
         'fecha_ingreso',
-        'turno',
         'qr_code',
-        'iv',
         'banco',
         'tipo_cuenta',
         'numero_cuenta',
@@ -49,6 +48,22 @@ class Trabajador extends Model
     public function empresa()
     {
         return $this->belongsTo(Empresa::class, 'empresa_id');
+    }
+
+    /** Turno que cumple normalmente; un CambioTurno puede reemplazarlo en una fecha. */
+    public function turnoHabitual()
+    {
+        return $this->belongsTo(Turno::class, 'turno_id');
+    }
+
+    public function jornadas()
+    {
+        return $this->hasMany(Jornada::class);
+    }
+
+    public function cambiosTurno()
+    {
+        return $this->hasMany(CambioTurno::class);
     }
 
     public function getNombreCompletoAttribute()
