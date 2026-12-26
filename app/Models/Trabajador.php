@@ -6,6 +6,7 @@ use App\Support\Rut;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Str;
 
 class Trabajador extends Model
@@ -13,6 +14,17 @@ class Trabajador extends Model
     use HasFactory;
 
     protected $table = 'trabajadores';
+
+    protected $attributes = ['activo' => true];
+
+    protected $casts = ['activo' => 'boolean'];
+
+    protected static function booted(): void
+    {
+        static::created(function (Trabajador $trabajador): void {
+            $trabajador->periodosActividad()->create(['fecha_ingreso' => $trabajador->fecha_ingreso]);
+        });
+    }
 
     /**
      * The attributes that are mass assignable.
@@ -70,6 +82,21 @@ class Trabajador extends Model
         return $this->hasMany(CambioTurno::class);
     }
 
+    public function periodosActividad(): HasMany
+    {
+        return $this->hasMany(PeriodoActividad::class);
+    }
+
+    public function scopeActivos(Builder $consulta): void
+    {
+        $consulta->where($consulta->qualifyColumn('activo'), true);
+    }
+
+    public function scopeEnPeriodo(Builder $consulta, string $fecha): void
+    {
+        $consulta->whereHas('periodosActividad', fn (Builder $q) => $q->incluye($fecha));
+    }
+
     public function getNombreCompletoAttribute()
     {
         return "{$this->nombres} {$this->apellidos}";
@@ -92,7 +119,7 @@ class Trabajador extends Model
 
         // Se compara aquí para ignorar tildes igual en cualquier base de datos.
         $palabras = preg_split('/[\s,]+/', self::sinTildes($texto), -1, PREG_SPLIT_NO_EMPTY);
-        $ids = self::query()->toBase()->get(['id', 'nombres', 'apellidos'])
+        $ids = (clone $consulta)->toBase()->get(['id', 'nombres', 'apellidos'])
             ->filter(fn ($t) => Str::containsAll(self::sinTildes("$t->nombres $t->apellidos"), $palabras))
             ->pluck('id');
         $consulta->whereIntegerInRaw($consulta->qualifyColumn('id'), $ids);

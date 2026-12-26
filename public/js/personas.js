@@ -2,6 +2,7 @@
 const filas = [...document.querySelectorAll('#gente a')];
 const buscador = document.getElementById('buscar-persona');
 const selectorEmpresa = document.getElementById('empresa-persona');
+const selectorActividad = document.getElementById('activo-persona');
 const panelFicha = document.getElementById('ficha');
 const botonesEstado = [...document.querySelectorAll('#filtros-persona [data-estado]')];
 const enPc = window.matchMedia('(min-width: 900px)');
@@ -27,6 +28,16 @@ function filtrar() {
 }
 buscador.addEventListener('input', filtrar);
 selectorEmpresa.addEventListener('change', filtrar);
+selectorActividad.addEventListener('change', () => {
+    const destino = new URL(location.href);
+    destino.searchParams.set('activo', selectorActividad.value);
+    for (const [clave, valor] of Object.entries({ buscar_rut: buscador.value, empresa_id: selectorEmpresa.value })) {
+        if (valor) destino.searchParams.set(clave, valor);
+        else destino.searchParams.delete(clave);
+    }
+    destino.hash = '';
+    location.assign(destino);
+});
 botonesEstado.forEach((boton) => boton.addEventListener('click', () => {
     botonesEstado.forEach((b) => b.setAttribute('aria-pressed', b === boton));
     filtrar();

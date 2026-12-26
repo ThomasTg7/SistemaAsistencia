@@ -7,12 +7,12 @@ use App\Asistencia\EstadoJornada;
 use App\Asistencia\ReporteAsistencia;
 use App\Asistencia\VentanaTurno;
 use App\Models\Empresa;
+use App\Models\Turno;
+use App\Support\Actividad;
 use App\Models\Jornada;
 use Carbon\CarbonImmutable;
-use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -88,24 +88,6 @@ class HistorialController extends Controller
         return $this->descargar($filtros, 'Asistencia_'.Str::slug($empresa, '_'));
     }
 
-    public function generarExcelBackup(): StreamedResponse
-    {
-        return $this->descargar([], 'BACKUP_COMPLETO_Asistencias');
-    }
-
-    /** Vacía jornadas, marcas y correcciones. Conserva trabajadores, empresas y turnos. */
-    public function eliminarTodosLosRegistros(Request $request): JsonResponse
-    {
-        if ($request->input('clave') !== 'ELIMINAR') {
-            return response()->json(['message' => 'Escribe ELIMINAR para confirmar.'], 422);
-        }
-
-        $total = Jornada::query()->delete();
-        Log::warning('Registros de asistencia eliminados', ['usuario' => $request->user()->usuario, 'jornadas' => $total]);
-
-        return response()->json(['message' => 'Se eliminaron todos los registros de asistencia.']);
-    }
-
     /** @return array<string, mixed> Solo los filtros con valor. */
     private function filtros(Request $request): array
     {
@@ -113,15 +95,24 @@ class HistorialController extends Controller
             'empresa_id' => 'nullable|integer|exists:empresas,id',
             'turno_id' => 'nullable|integer|exists:turnos,id',
             'rut' => 'nullable|string|max:60',
+            'sin_salida' => 'nullable|boolean',
             'desde' => 'nullable|date_format:Y-m-d',
-            'hasta' => 'nullable|date_format:Y-m-d',
+            'hasta' => 'nullable|date_format:Y-m-d'.($request->filled('desde') ? '|after_or_equal:desde' : ''),
             'estado' => ['nullable', Rule::in([ReporteAsistencia::POR_RESOLVER, ...array_column(EstadoJornada::cases(), 'value')])],
         ]);
         if ($validador->fails()) {
             throw (new ValidationException($validador))->redirectTo(route('historial.index'));
         }
 
-        return array_filter($validador->validated(), fn ($valor) => $valor !== null);
+        $datos = $validador->validated();
+        if (isset($datos['empresa_id'])) {
+            Empresa::findOrFail($datos['empresa_id']);
+        }
+        if (isset($datos['turno_id'])) {
+            Turno::findOrFail($datos['turno_id']);
+        }
+
+        return array_filter($datos, fn ($valor) => $valor !== null);
     }
 
     private function descargar(array $filtros, string $nombre): StreamedResponse
@@ -129,6 +120,7 @@ class HistorialController extends Controller
         ini_set('memory_limit', '512M');
         set_time_limit(300);
         $escritor = new Xlsx($this->reporte->excel($filtros));
+        Actividad::registrar('Exportación Excel', null, array_intersect_key($filtros, array_flip(['desde','hasta','turno_id'])), $filtros['empresa_id'] ?? null);
         $fecha = CarbonImmutable::now(VentanaTurno::ZONA)->format('Y-m-d_H-i');
 
         return response()->streamDownload(fn () => $escritor->save('php://output'), "{$nombre}_{$fecha}.xlsx", [

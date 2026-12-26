@@ -1,6 +1,5 @@
-// Altas, edición, cambios de turno y carga por Excel (administrador).
+// Altas, edición, estado, cambios de turno y carga por Excel.
 const formPersona = document.getElementById('form-persona');
-const formEliminarPersona = document.getElementById('form-eliminar-persona');
 const formImportar = document.getElementById('form-importar');
 
 // ---- Agregar y editar ----
@@ -13,13 +12,13 @@ function ajustarBanco() {
     document.getElementById('campo-otro-banco').hidden = formPersona.elements.banco.value !== 'Otro';
 }
 
-function abrirPersona(persona = null) {
+function abrirPersona(persona = null, ingresoCerrado = false) {
     abrirDialogo('dialogo-persona');
     const campos = formPersona.elements;
     campos.id.value = '';
     document.getElementById('titulo-persona').textContent = persona ? 'Editar datos' : 'Agregar persona';
-    document.getElementById('abrir-eliminar-persona').hidden = !persona;
     campos.rut.readOnly = Boolean(persona);
+    campos.fecha_ingreso.readOnly = ingresoCerrado;
     for (const opcion of campos.empresa_id.options) {
         opcion.hidden = opcion.disabled = 'desactivada' in opcion.dataset && opcion.value !== String(persona?.empresa_id);
     }
@@ -42,20 +41,10 @@ enviarFormulario(formPersona, ({ id, ...datos }) => (id
 // Al recargar queda abierta la ficha de la persona nueva, con su QR.
 ({ trabajador }) => { if (trabajador) history.replaceState(null, '', `#persona-${trabajador.id}`); });
 
-document.getElementById('abrir-eliminar-persona').addEventListener('click', () => {
-    const { id, nombres, apellidos } = formPersona.elements;
-    formPersona.closest('dialog').close();
-    abrirDialogo('dialogo-eliminar-persona');
-    formEliminarPersona.elements.id.value = id.value;
-    document.getElementById('eliminar-quien').textContent = `${nombres.value} ${apellidos.value}`;
-});
-enviarFormulario(formEliminarPersona, (datos) => ['/trabajadores/destroy', 'DELETE', datos],
-    () => history.replaceState(null, '', location.pathname));
-
 // ---- Ficha: editar y cambiar turno por un día ----
 panelFicha.addEventListener('click', async (evento) => {
     const boton = evento.target.closest('button');
-    if (boton?.dataset.editarPersona) abrirPersona(JSON.parse(boton.dataset.editarPersona));
+    if (boton?.dataset.editarPersona) abrirPersona(JSON.parse(boton.dataset.editarPersona), 'ingresoCerrado' in boton.dataset);
     if (boton?.dataset.quitarCambio) {
         boton.disabled = true;
         const r = await api(boton.dataset.quitarCambio, 'DELETE');
@@ -64,16 +53,28 @@ panelFicha.addEventListener('click', async (evento) => {
     }
 });
 panelFicha.addEventListener('submit', async (evento) => {
-    evento.preventDefault();
     const formulario = evento.target;
+    const { cambioTurno, estadoPersona } = formulario.dataset;
+    if (!cambioTurno && !estadoPersona) return;
+    evento.preventDefault();
     const boton = formulario.querySelector('[type=submit]');
     boton.disabled = true;
-    const r = await api(formulario.dataset.cambioTurno, 'POST', Object.fromEntries(new FormData(formulario)));
+    const r = await api(cambioTurno ?? estadoPersona, 'POST', Object.fromEntries(new FormData(formulario)));
     boton.disabled = false;
     if (!r.ok) {
         formulario.querySelector('.error').textContent = textoError(r);
+        const resolver = formulario.querySelector('[data-resolver]');
+        if (resolver && r.datos.url_resolver) {
+            resolver.href = r.datos.url_resolver;
+            resolver.hidden = false;
+        }
+        if (estadoPersona && 'cambios_futuros' in r.datos) {
+            avisar(r.datos.message, 'error');
+            mostrarFicha();
+        }
         return;
     }
+    if (estadoPersona) return recargarCon(r.datos.message);
     avisar(r.datos.message);
     mostrarFicha();
 });

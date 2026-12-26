@@ -2,7 +2,9 @@
 @section('titulo', 'Historial')
 
 @php
-    $admin = auth()->user()->isAdmin();
+    $exportar = auth()->user()->isAdmin();
+    $corregir = auth()->user()->isAdmin();
+    $anular = auth()->user()->isAdmin();
     $valor = fn (string $campo) => $filtros[$campo] ?? '';
     $con = fn (array $cambios) => route('historial.index', array_filter(array_merge($filtros, $cambios), fn ($v) => $v !== null && $v !== ''));
     $nombresCampo = ['ingreso' => 'Ingreso', 'salida' => 'Salida', 'horas_extras' => 'Extra'];
@@ -13,6 +15,7 @@
     $enHoy = $dias->last()['fecha'] === $ahora->toDateString();
     // Filtros elegidos además del día: se muestran juntos y se quitan de una vez.
     $activos = array_filter([
+        $valor('sin_salida') ? 'Sin salida' : null,
         $valor('rut') ? '«'.$valor('rut').'»' : null,
         $empresaElegida?->nombre,
         $turnoElegido ? 'turno '.$turnoElegido->nombre : null,
@@ -31,7 +34,7 @@
 <div class="historial">
     <div class="tope">
         <h1>Historial</h1>
-        @if($admin)<button type="button" class="b" data-abrir="dialogo-excel" aria-label="Descargar Excel"><span class="solo-pc">Descargar</span>Excel</button>@endif
+        @if($exportar)<button type="button" class="b" data-abrir="dialogo-excel" aria-label="Descargar Excel"><span class="solo-pc">Descargar</span>Excel</button>@endif
     </div>
     @if($errors->any())<p class="vacio error" role="alert">{{ implode(' ', $errors->all()) }}</p>@endif
 
@@ -103,14 +106,14 @@
                             @foreach($jornada->correcciones as $c)
                                 <p>{{ $nombresCampo[$c->campo] ?? $c->campo }}: {{ $c->valor_anterior?->format('d/m H:i') ?? 'sin hora' }} cambió a {{ $c->valor_nuevo?->format('d/m H:i') ?? 'sin hora' }}. Motivo: {{ $c->motivo }}. Por {{ $c->usuario }}.</p>
                             @endforeach
-                            @if($admin)
+                            @if($corregir || $anular)
                                 <div><button type="button" class="b claro" data-corregir="{{ json_encode([
                                     'id' => $jornada->id, 'persona' => $persona, 'dia' => $jornada->fecha->format('d/m/Y'),
                                     'ingreso' => $jornada->ingreso_at?->format('Y-m-d\TH:i') ?? '',
                                     'salida' => $jornada->salida_at?->format('Y-m-d\TH:i') ?? '',
                                     'extra' => $jornada->extra_at?->format('Y-m-d\TH:i') ?? '',
                                     'tieneExtras' => $jornada->extras_hasta !== null,
-                                ]) }}">Corregir</button></div>
+                                ]) }}">{{ $corregir ? 'Corregir' : 'Anular' }}</button></div>
                             @endif
                         </div>
                     </div>
@@ -161,20 +164,11 @@
         </form>
     </dialog>
 
-    @if($admin)
-        <details class="limpieza desplegable">
-            <summary>Respaldo y limpieza</summary>
-            <p class="suave" style="margin-bottom:12px">Descarga el respaldo antes de eliminar. Personas, empresas y turnos se conservan.</p>
-            <div class="botones">
-                <a class="b claro" href="{{ route('historial.backup') }}">Descargar respaldo completo</a>
-                <button type="button" class="b peligro" data-abrir="dialogo-eliminar">Eliminar todo</button>
-            </div>
-        </details>
-
+    @if($exportar)
         <dialog id="dialogo-excel">
             <h2>Descargar Excel</h2>
             <form method="GET" action="{{ route('historial.excel') }}" id="form-excel" class="campos">
-                @foreach(['rut', 'empresa_id', 'turno_id', 'estado'] as $campo)@if($valor($campo) !== '')<input type="hidden" name="{{ $campo }}" value="{{ $valor($campo) }}">@endif @endforeach
+                @foreach(['rut', 'empresa_id', 'turno_id', 'estado', 'sin_salida'] as $campo)@if($valor($campo) !== '')<input type="hidden" name="{{ $campo }}" value="{{ $valor($campo) }}">@endif @endforeach
                 <p>{{ $valor('rut') ? 'Jornadas de «'.$valor('rut').'»' : 'Todas las personas' }}, {{ $empresaElegida ? $empresaElegida->nombre : 'todas las empresas' }}{{ $valor('turno_id') || $valor('estado') ? ', con los filtros de la pantalla' : '' }}.</p>
                 <div class="filtros" style="padding:0;flex-wrap:wrap">
                     @foreach(['hoy' => 'Hoy', 'semana' => 'Esta semana', 'mes' => 'Este mes', 'mes-pasado' => 'Mes pasado', 'todo' => 'Todo'] as $clave => $texto)<button type="button" data-rango="{{ $clave }}" aria-pressed="false">{{ $texto }}</button>@endforeach
@@ -187,8 +181,10 @@
             </form>
         </dialog>
 
+    @endif
+    @if($corregir || $anular)
         <dialog id="dialogo-corregir">
-            <h2>Corregir jornada</h2>
+            <h2>{{ $corregir ? 'Corregir jornada' : 'Anular jornada' }}</h2>
             <p class="suave" id="corregir-quien" style="margin-bottom:14px"></p>
             <form id="form-corregir" class="campos">
                 <input type="hidden" name="id">
@@ -197,25 +193,16 @@
                 <label id="campo-extra">Extra <input type="datetime-local" name="extra"></label>
                 <label>Motivo <input name="motivo" maxlength="500" required autocomplete="off"></label>
                 <label>Tu contraseña <input type="password" name="password" required autocomplete="current-password"></label>
-                <label class="casilla"><input type="checkbox" name="anular" value="1"> Anular esta jornada completa</label>
+                <label class="casilla" @if(!$anular || !$corregir) hidden @endif><input type="checkbox" name="anular" value="1" @checked(!$corregir)> Anular esta jornada completa</label>
                 <p class="error" role="alert"></p>
                 <div class="guardar"><button type="submit" class="b">Guardar corrección</button><button type="button" class="b claro" data-cerrar>Cancelar</button></div>
             </form>
         </dialog>
 
-        <dialog id="dialogo-eliminar">
-            <h2>Eliminar todos los registros</h2>
-            <form id="form-eliminar" class="campos">
-                <p>Se borrarán todas las jornadas, marcas y correcciones. No se puede deshacer.</p>
-                <label>Escribe ELIMINAR para confirmar <input name="clave" required autocomplete="off"></label>
-                <p class="error" role="alert"></p>
-                <div class="guardar"><button type="submit" class="b peligro">Eliminar definitivamente</button><button type="button" class="b claro" data-cerrar>Cancelar</button></div>
-            </form>
-        </dialog>
     @endif
 </div>
 @endsection
 
-@if($admin)
+@if($exportar || $corregir || $anular)
     @push('scripts')<x-script nombre="historial"/>@endpush
 @endif

@@ -2,6 +2,7 @@
 const dialogoTurno = document.getElementById('dialogo-turno');
 const formTurno = document.getElementById('form-turno');
 const formCopiar = document.getElementById('form-copiar');
+const formBajaEmpresa = document.getElementById('form-baja-empresa');
 
 /** Mismo criterio que el servidor: la primera ocurrencia después de la hora anterior. */
 function describirTurno(entrada, salida, extras) {
@@ -77,11 +78,57 @@ enviarFormulario(formTurno, ({ id, ...datos }) => {
 enviarFormulario(document.getElementById('form-empresa'), (datos) => ['/configuracion-turnos/crear-empresa', 'POST', datos]);
 enviarFormulario(formCopiar, ({ destino_id, origen_id }) => [`/empresas/${destino_id}/copiar-turnos`, 'POST', { origen_id }]);
 
+function pintarBajaEmpresa(datos) {
+    const confirmar = formBajaEmpresa.elements.confirmar_cambios;
+    confirmar.checked = false;
+    confirmar.value = datos.cambios_futuros;
+    confirmar.disabled = !datos.cambios_futuros;
+    confirmar.required = !confirmar.disabled;
+    document.getElementById('revision-baja-empresa').hidden = confirmar.disabled;
+    const resolver = document.getElementById('resolver-baja-empresa');
+    resolver.href = datos.url_resolver ?? '#';
+    resolver.hidden = !datos.url_resolver;
+    formBajaEmpresa.querySelector('[type=submit]').disabled = Boolean(datos.url_resolver);
+}
+
+async function abrirBajaEmpresa({ bajaEmpresa, confirmarBaja, nombre }) {
+    const dialogo = abrirDialogo('dialogo-baja-empresa');
+    document.getElementById('empresa-baja').textContent = nombre;
+    const efecto = document.getElementById('efecto-baja-empresa');
+    efecto.textContent = 'Consultando personas, turnos y jornadas…';
+    pintarBajaEmpresa({});
+    formBajaEmpresa.querySelector('[type=submit]').disabled = true;
+    formBajaEmpresa.dataset.url = confirmarBaja;
+    const r = await api(bajaEmpresa);
+    if (!dialogo.open || formBajaEmpresa.dataset.url !== confirmarBaja) return;
+    if (!r.ok) {
+        efecto.textContent = '';
+        formBajaEmpresa.querySelector('.error').textContent = textoError(r);
+        return;
+    }
+    const { personas_activas, turnos_activos, cambios_futuros } = r.datos;
+    efecto.textContent = `Personas que dejarán de marcar: ${personas_activas}. Turnos que dejarán de operar: ${turnos_activos}. Cambios de turno programados: ${cambios_futuros}. El historial se conserva.`;
+    pintarBajaEmpresa(r.datos);
+}
+
+formBajaEmpresa.addEventListener('submit', async (evento) => {
+    evento.preventDefault();
+    const boton = formBajaEmpresa.querySelector('[type=submit]');
+    boton.disabled = true;
+    const datos = Object.fromEntries(new FormData(formBajaEmpresa));
+    const r = await api(formBajaEmpresa.dataset.url, 'POST', datos);
+    if (r.ok) return recargarCon(r.datos.message);
+    boton.disabled = false;
+    formBajaEmpresa.querySelector('.error').textContent = textoError(r);
+    if (r.datos.url_resolver || 'cambios_futuros' in r.datos) pintarBajaEmpresa(r.datos);
+});
+
 document.addEventListener('click', async (evento) => {
     const boton = evento.target.closest('button');
     if (!boton) return;
     const { nuevoTurno, editarTurno, copiar, nombre, accion, confirmar } = boton.dataset;
 
+    if (boton.dataset.bajaEmpresa) abrirBajaEmpresa(boton.dataset);
     if (nuevoTurno) abrirTurno('Agregar turno', { empresa_id: nuevoTurno });
     if (editarTurno) abrirTurno('Editar turno', JSON.parse(editarTurno));
     if (copiar) {

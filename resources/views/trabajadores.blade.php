@@ -25,6 +25,11 @@
             @endforeach
         </div>
         <div class="por-empresa">
+            <select id="activo-persona" aria-label="Estado del trabajador">
+                @foreach(['activos' => 'Activos', 'inactivos' => 'Inactivos', 'todos' => 'Todos'] as $valor => $texto)
+                    <option value="{{ $valor }}" @selected($filtros['activo'] === $valor)>{{ $texto }}</option>
+                @endforeach
+            </select>
             <select id="empresa-persona" aria-label="Empresa">
                 <option value="">Todas las empresas</option>
                 @foreach($empresas as $empresa)<option value="{{ $empresa->id }}" @selected($filtros['empresa_id'] == $empresa->id)>{{ $empresa->nombre }}{{ $empresa->is_active ? '' : ' (desactivada)' }}</option>@endforeach
@@ -35,7 +40,7 @@
                 @php([$estado, $texto] = $estados[$persona->id] ?? ['', ''])
                 <li><a href="#persona-{{ $persona->id }}" data-rut="{{ $persona->rut }}" data-nombre="{{ $persona->nombre_completo }}" data-estado="{{ $estado }}" data-empresa="{{ $persona->empresa_id }}">
                     <b>{{ $persona->nombre_completo }}</b>
-                    <span class="suave">{{ $persona->turnoHabitual?->nombre ?? 'Sin turno' }}</span>
+                    <span class="suave">{{ $persona->turnoHabitual?->nombre ?? 'Sin turno' }}{{ $persona->activo ? '' : ' · Inactivo' }}</span>
                     @if($texto)<span class="estado {{ $estado }} {{ $texto === 'Por llegar' ? 'aun' : '' }}">{{ $texto }}</span>@endif
                 </a></li>
             @endforeach
@@ -97,18 +102,6 @@
             </details>
             <p class="error" role="alert"></p>
             <div class="guardar"><button type="submit" class="b">Guardar</button><button type="button" class="b claro" data-cerrar>Cancelar</button></div>
-            <button type="button" class="enlace rojo" id="abrir-eliminar-persona">Eliminar persona</button>
-        </form>
-    </dialog>
-
-    <dialog id="dialogo-eliminar-persona">
-        <h2>Eliminar persona</h2>
-        <form id="form-eliminar-persona" class="campos">
-            <input type="hidden" name="id">
-            <p>Se borrará a <strong id="eliminar-quien"></strong> con toda su asistencia. No se puede deshacer.</p>
-            <label>Escribe ELIMINAR para confirmar <input name="clave" required autocomplete="off"></label>
-            <p class="error" role="alert"></p>
-            <div class="guardar"><button type="submit" class="b peligro">Eliminar definitivamente</button><button type="button" class="b claro" data-cerrar>Cancelar</button></div>
         </form>
     </dialog>
 

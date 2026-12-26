@@ -135,17 +135,17 @@ class TrabajadorTurnoTest extends TestCase
         $this->get('/trabajadores')->assertOk();
     }
 
-    public function test_eliminar_borra_toda_su_asistencia(): void
+    public function test_la_ruta_de_borrado_ya_no_existe_y_conserva_la_asistencia(): void
     {
         $ana = $this->crearTrabajador($this->noche);
         $jornada = app(RegistrarMarca::class)->registrar($ana->rut, TipoMarca::Ingreso, $this->hora('2026-12-21 17:00'), OrigenMarca::Qr)->jornada;
         app(CorregirJornada::class)->corregir($jornada, $this->hora('2026-12-21 17:10'), null, null, 'Prueba', 'admin');
         CambioTurno::create(['trabajador_id' => $ana->id, 'turno_id' => $this->dia->id, 'fecha' => '2026-12-22']);
 
-        $this->deleteJson('/trabajadores/destroy', ['id' => $ana->id, 'clave' => 'ELIMINAR'])->assertOk();
+        $this->deleteJson('/trabajadores/destroy', ['id' => $ana->id, 'clave' => 'ELIMINAR'])->assertNotFound();
 
         foreach (['trabajadores', 'jornadas', 'marcas', 'correcciones', 'cambios_turno'] as $tabla) {
-            $this->assertSame(0, DB::table($tabla)->count(), $tabla);
+            $this->assertSame(1, DB::table($tabla)->count(), $tabla);
         }
     }
 

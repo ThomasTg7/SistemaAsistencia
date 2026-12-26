@@ -133,19 +133,16 @@ class HistorialTest extends TestCase
         file_put_contents($archivo, $r->streamedContent());
         $this->assertSame('12345678-5', IOFactory::load($archivo)->getSheetByName('Registro Bruto')->getCell('C2')->getValue());
         unlink($archivo);
-        $this->get('/historial-asistencia/backup-completo')->assertOk();
+        $this->get('/historial-asistencia/backup-completo')->assertNotFound();
     }
 
-    public function test_eliminar_todo_exige_la_palabra(): void
+    public function test_el_historial_no_se_puede_vaciar_incluso_como_admin(): void
     {
-        $this->deleteJson('/historial-asistencia/eliminar-todo', ['clave' => 'eliminar'])->assertUnprocessable();
+        $antes = DB::table('marcas')->count();
+        $this->get('/historial-asistencia')->assertOk()->assertDontSee('Eliminar todo');
+        $this->deleteJson('/historial-asistencia/eliminar-todo', ['clave' => 'ELIMINAR'])->assertNotFound();
         $this->assertSame(1, Jornada::count());
-
-        $this->deleteJson('/historial-asistencia/eliminar-todo', ['clave' => 'ELIMINAR'])->assertOk();
-        foreach (['jornadas', 'marcas', 'correcciones'] as $tabla) {
-            $this->assertSame(0, DB::table($tabla)->count(), $tabla);
-        }
-        $this->assertSame(1, DB::table('trabajadores')->count());
+        $this->assertSame($antes, DB::table('marcas')->count());
     }
 
     public function test_correo_diario_lleva_el_excel_y_borra_el_temporal(): void

@@ -3,8 +3,12 @@
 namespace App\Http\Controllers;
 
 use App\Asistencia\EjeTurnos;
+use App\Asistencia\TurnoVigente;
+use App\Models\CambioTurno;
 use App\Models\Empresa;
 use App\Models\Turno;
+use App\Personas\BajaOperativa;
+use App\Support\Actividad;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -48,6 +52,7 @@ class ConfiguracionTurnosController extends Controller
                 ['nombre' => 'Día', 'hora_entrada' => '07:00', 'hora_salida' => '16:00'],
                 ['nombre' => 'Noche', 'hora_entrada' => '17:00', 'hora_salida' => '01:00', 'extras_hasta' => '03:00'],
             ]);
+            Actividad::registrar('empresas.crear', $empresa, [], $empresa->id);
 
             return $empresa;
         });
@@ -55,17 +60,64 @@ class ConfiguracionTurnosController extends Controller
         return response()->json(['message' => 'Empresa creada con turnos Día y Noche.', 'empresa_id' => $empresa->id], 201);
     }
 
-    public function desactivarEmpresa(Empresa $empresa): JsonResponse
+    public function resumenBaja(Empresa $empresa): JsonResponse
     {
-        $empresa->forceFill(['is_active' => false])->save();
+        $filtros = ['empresa_id' => $empresa->id];
 
-        return response()->json(['message' => "{$empresa->nombre} quedó desactivada. Sus trabajadores no podrán marcar."]);
+        return response()->json([
+            'personas_activas' => $empresa->trabajadores()->activos()->count(),
+            'turnos_activos' => $empresa->turnos()->where('activo', true)->count(),
+            'cambios_futuros' => $this->cambiosFuturos($empresa),
+            'url_resolver' => BajaOperativa::jornadasAbiertas()->where($filtros)->exists()
+                ? BajaOperativa::urlResolver($filtros)
+                : null,
+        ]);
+    }
+
+    public function desactivarEmpresa(Request $request, Empresa $empresa): JsonResponse
+    {
+        $datos = $request->validate(['confirmar_cambios' => 'sometimes|integer|min:0']);
+
+        return DB::transaction(function () use ($empresa, $datos) {
+            $empresa = Empresa::lockForUpdate()->findOrFail($empresa->id);
+            if (! $empresa->is_active) {
+                return response()->json(['message' => 'La empresa ya está desactivada.']);
+            }
+            $filtros = ['empresa_id' => $empresa->id];
+            $bloqueo = BajaOperativa::comprobar(
+                BajaOperativa::jornadasAbiertas()->where($filtros),
+                $filtros,
+                $this->cambiosFuturos($empresa),
+                $datos['confirmar_cambios'] ?? 0,
+            );
+            if ($bloqueo !== null) {
+                return $bloqueo;
+            }
+
+            $empresa->forceFill(['is_active' => false])->save();
+            Actividad::registrar('empresas.desactivar', $empresa, [], $empresa->id);
+
+            return response()->json(['message' => "{$empresa->nombre} quedó desactivada. Sus trabajadores no podrán marcar."]);
+        });
     }
 
     public function reactivarEmpresa(Empresa $empresa): JsonResponse
     {
-        $empresa->forceFill(['is_active' => true])->save();
+        return DB::transaction(function () use ($empresa) {
+            $empresa = Empresa::lockForUpdate()->findOrFail($empresa->id);
+            if (! $empresa->is_active) {
+                $empresa->forceFill(['is_active' => true])->save();
+                Actividad::registrar('empresas.reactivar', $empresa, [], $empresa->id);
+            }
 
-        return response()->json(['message' => "{$empresa->nombre} quedó activa."]);
+            return response()->json(['message' => "{$empresa->nombre} quedó activa."]);
+        });
+    }
+
+    private function cambiosFuturos(Empresa $empresa): int
+    {
+        return CambioTurno::where('fecha', '>=', TurnoVigente::hoy())
+            ->whereHas('trabajador', fn ($q) => $q->where('empresa_id', $empresa->id)->activos())
+            ->count();
     }
 }

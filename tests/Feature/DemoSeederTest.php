@@ -71,7 +71,7 @@ class DemoSeederTest extends TestCase
     {
         $this->sembrar();
         $primera = $this->foto();
-        foreach (['cambios_turno', 'jornadas', 'trabajadores', 'turnos', 'empresas', 'usuarios'] as $tabla) {
+        foreach (['periodos_actividad', 'cambios_turno', 'jornadas', 'trabajadores', 'turnos', 'empresas', 'usuarios'] as $tabla) {
             DB::table($tabla)->delete();
         }
         $this->sembrar();

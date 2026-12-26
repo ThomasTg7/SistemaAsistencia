@@ -38,6 +38,7 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/inicio', [InicioController::class, 'index'])->name('inicio');
     Route::get('/cuenta', [InicioController::class, 'cuenta'])->name('cuenta');
 
+    require __DIR__.'/personas.php';
     // Rutas para trabajadores (acceso general)
     Route::get('/trabajadores', [TrabajadorController::class, 'index'])->name('trabajadores.index');
     Route::post('/trabajadores', [TrabajadorController::class, 'store'])->name('trabajadores.store');
@@ -74,7 +75,6 @@ Route::middleware(['auth', 'role:admin'])->group(function () {
     Route::get('/trabajadores/plantilla', [ImportarPersonasController::class, 'plantilla'])->name('trabajadores.plantilla');
     Route::post('/trabajadores/importar', [ImportarPersonasController::class, 'importar'])->name('trabajadores.importar');
     Route::put('/trabajadores/update', [TrabajadorController::class, 'update'])->name('trabajadores.update');
-    Route::delete('/trabajadores/destroy', [TrabajadorController::class, 'destroy'])->name('trabajadores.destroy');
     Route::post('/trabajadores/{trabajador}/cambios-turno', [TrabajadorController::class, 'guardarCambioTurno'])->name('trabajadores.cambios.store');
     Route::delete('/trabajadores/{trabajador}/cambios-turno/{cambio}', [TrabajadorController::class, 'eliminarCambioTurno'])->name('trabajadores.cambios.destroy');
 
@@ -84,9 +84,6 @@ Route::middleware(['auth', 'role:admin'])->group(function () {
     // ✅ Historial: exportar Excel (solo admin)
     Route::get('/historial-asistencia/excel', [HistorialController::class, 'generarExcel'])->name('historial.excel');
 
-    // ✅ NUEVAS RUTAS: Backup y Eliminación Total (solo admin)
-    Route::get('/historial-asistencia/backup-completo', [HistorialController::class, 'generarExcelBackup'])->name('historial.backup');
-    Route::delete('/historial-asistencia/eliminar-todo', [HistorialController::class, 'eliminarTodosLosRegistros'])->name('historial.eliminarTodo');
 
 
     // ✅ Correcciones de jornadas (solo admin)

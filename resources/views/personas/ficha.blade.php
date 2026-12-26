@@ -4,7 +4,7 @@
     <div class="cab">
         <a class="volver" href="#">Volver a personas</a>
         <h2>{{ $persona->nombre_completo }}</h2>
-        <p>{{ $estado === null ? 'Fuera de turno' : ($estado[0] === 'adentro' ? 'Trabajando desde las '.substr($estado[1], -5) : $estado[1]) }}</p>
+        <p>{{ ! $persona->activo ? 'Inactivo' : ($estado === null ? 'Fuera de turno' : ($estado[0] === 'adentro' ? 'Trabajando desde las '.substr($estado[1], -5) : $estado[1])) }}</p>
     </div>
     <div class="cuerpo">
         <div class="credencial">
@@ -15,7 +15,8 @@
                     <button type="button" class="b claro" data-editar-persona="{{ json_encode($persona->only([
                         'id', 'nombres', 'apellidos', 'rut', 'empresa_id', 'turno_id', 'numero_contacto', 'domicilio',
                         'banco', 'tipo_cuenta', 'numero_cuenta', 'afp', 'sistema_salud',
-                    ]) + ['fecha_ingreso' => substr($persona->fecha_ingreso, 0, 10)]) }}">Editar datos</button>
+                    ]) + ['fecha_ingreso' => substr($persona->fecha_ingreso, 0, 10)]) }}"
+                        @if($persona->periodosActividad->first()?->fecha_retiro !== null) data-ingreso-cerrado @endif>Editar datos</button>
                 @endif
             </div>
         </div>
@@ -30,6 +31,17 @@
             @endforeach
         </dl>
 
+        @if($persona->periodosActividad->count() > 1 || ! $persona->activo)
+            <section>
+                <h3>Períodos de actividad</h3>
+                <ul class="lista-simple">
+                    @foreach($persona->periodosActividad as $periodo)
+                        <li>Desde el {{ $periodo->fecha_ingreso->format('d/m/Y') }}{{ $periodo->fecha_retiro ? ' hasta el '.$periodo->fecha_retiro->format('d/m/Y') : ' · Vigente' }}</li>
+                    @endforeach
+                </ul>
+            </section>
+        @endif
+
         @if($cambios->isNotEmpty())
             <section>
                 <h3>Cambios de turno por un día</h3>
@@ -42,7 +54,7 @@
             </section>
         @endif
 
-        @if($admin)
+        @if($admin && $persona->activo && $persona->empresa->is_active)
             <details class="franja-boton">
                 <summary class="b claro" style="width:100%">Cambiar turno solo por un día</summary>
                 <form class="campos" data-cambio-turno="{{ route('trabajadores.cambios.store', $persona) }}">
@@ -52,6 +64,26 @@
                     </div>
                     <p class="error" role="alert"></p>
                     <button type="submit" class="b">Guardar cambio</button>
+                </form>
+            </details>
+        @endif
+
+        @if($admin)
+            <details class="franja-boton">
+                <summary class="b claro" style="width:100%">{{ $persona->activo ? 'Dar de baja' : 'Reactivar' }}</summary>
+                <form class="campos" data-estado-persona="{{ route($persona->activo ? 'trabajadores.baja' : 'trabajadores.reactivar', $persona) }}">
+                    @if($persona->activo)
+                        <p>La persona quedará fuera del marcaje y de los faltantes. Conservará sus jornadas, su RUT y su credencial.</p>
+                        @if($cambios->isNotEmpty())
+                            <label><input type="checkbox" name="confirmar_cambios" value="{{ $cambios->count() }}" required> Revisé los cambios de turno programados. Se conservarán para sus fechas si la persona vuelve a estar activa.</label>
+                        @endif
+                    @else
+                        <p>La persona recuperará el acceso al marcaje con su mismo RUT y comenzará un nuevo período de actividad.</p>
+                        <label>Fecha de reingreso <input type="date" name="fecha_ingreso" required value="{{ max(AppAsistenciaTurnoVigente::hoy(), $persona->periodosActividad->last()->fecha_retiro->toDateString()) }}" min="{{ $persona->periodosActividad->last()->fecha_retiro->toDateString() }}"></label>
+                    @endif
+                    <p class="error" role="alert"></p>
+                    <a data-resolver href="{{ $urlResolver ?? '#' }}" @if($urlResolver === null) hidden @endif>Resolver jornadas sin salida</a>
+                    <button type="submit" class="b {{ $persona->activo ? 'peligro' : '' }}" @disabled($urlResolver !== null)>{{ $persona->activo ? 'Confirmar baja' : 'Confirmar reactivación' }}</button>
                 </form>
             </details>
         @endif

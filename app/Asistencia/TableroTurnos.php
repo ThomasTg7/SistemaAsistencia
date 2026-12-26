@@ -24,6 +24,7 @@ final class TableroTurnos
         $this->ahora = $ahora->setTimezone(VentanaTurno::ZONA);
         // Un turno dura menos de 24 horas: toda jornada abierta empezó ayer o después.
         $this->jornadas = Jornada::with('trabajador')->whereNotNull('ingreso_at')
+            ->whereHas('trabajador', fn ($q) => $q->activos()->whereRelation('empresa', 'is_active', true))
             ->where('fecha', '>=', $this->ahora->subDay()->toDateString())->orderBy('ingreso_at')->get();
         $this->turnos = Turno::with('empresa')->where('activo', true)->whereRelation('empresa', 'is_active', true)
             ->orderBy('hora_entrada')->orderBy('id')->get()

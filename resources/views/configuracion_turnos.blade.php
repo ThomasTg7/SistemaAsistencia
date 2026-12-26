@@ -46,8 +46,8 @@
             @if($admin)
                 <div class="opciones">
                     @if($activas->count() > 1)<button type="button" class="enlace" data-copiar="{{ $empresa->id }}" data-nombre="{{ $empresa->nombre }}">Copiar turnos de otra empresa</button>@endif
-                    <button type="button" class="enlace rojo" data-accion="{{ route('configuracion.turnos.desactivar', $empresa) }}"
-                        data-confirmar="¿Desactivar {{ $empresa->nombre }}? Sus trabajadores no podrán marcar. El historial se conserva.">Desactivar empresa</button>
+                    <button type="button" class="enlace rojo" data-baja-empresa="{{ route('configuracion.turnos.baja', $empresa) }}"
+                        data-confirmar-baja="{{ route('configuracion.turnos.desactivar', $empresa) }}" data-nombre="{{ $empresa->nombre }}">Desactivar empresa</button>
                 </div>
             @endif
         </section>
@@ -114,6 +114,20 @@
                 </label>
                 <p class="error" role="alert"></p>
                 <div class="guardar"><button class="b" type="submit">Copiar turnos</button><button type="button" class="b claro" data-cerrar>Cancelar</button></div>
+            </form>
+        </dialog>
+
+        <dialog id="dialogo-baja-empresa">
+            <h2>Desactivar <span id="empresa-baja"></span></h2>
+            <form id="form-baja-empresa" class="campos">
+                <p id="efecto-baja-empresa" role="status"></p>
+                <label id="revision-baja-empresa" hidden>
+                    <input type="checkbox" name="confirmar_cambios" disabled>
+                    Revisé los cambios de turno programados. Se conservarán y podrán aplicarse si la empresa vuelve a estar activa.
+                </label>
+                <p class="error" role="alert"></p>
+                <a id="resolver-baja-empresa" href="#" hidden>Resolver jornadas sin salida</a>
+                <div class="guardar"><button class="b peligro" type="submit" disabled>Confirmar baja</button><button type="button" class="b claro" data-cerrar>Cancelar</button></div>
             </form>
         </dialog>
     @endif

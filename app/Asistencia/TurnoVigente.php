@@ -41,10 +41,13 @@ final class TurnoVigente
     public static function trabajadores(Turno $turno, string $fecha): Collection
     {
         return Trabajador::query()
+            ->activos()->enPeriodo($fecha)
+            ->where('empresa_id', $turno->empresa_id)
+            ->whereRelation('empresa', 'is_active', true)
             ->where(fn ($q) => $q
-                ->where('turno_id', $turno->id)
-                ->whereDoesntHave('cambiosTurno', fn ($c) => $c->where('fecha', $fecha)))
-            ->orWhereHas('cambiosTurno', fn ($c) => $c->where('fecha', $fecha)->where('turno_id', $turno->id))
+                ->where(fn ($habitual) => $habitual->where('turno_id', $turno->id)
+                    ->whereDoesntHave('cambiosTurno', fn ($c) => $c->where('fecha', $fecha)))
+                ->orWhereHas('cambiosTurno', fn ($c) => $c->where('fecha', $fecha)->where('turno_id', $turno->id)))
             ->orderBy('apellidos')->orderBy('nombres')->orderBy('id')
             ->get();
     }

@@ -3,6 +3,9 @@
 namespace App\Asistencia;
 
 use App\Models\Jornada;
+use App\Models\Empresa;
+use App\Models\Trabajador;
+use App\Support\Actividad;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
@@ -27,7 +30,12 @@ final class CorregirJornada
         }
 
         return DB::transaction(function () use ($jornada, $ingreso, $salida, $extra, $motivo, $usuario) {
+            $persona = Trabajador::withoutGlobalScope('empresa')->lockForUpdate()->findOrFail($jornada->trabajador_id);
+            $empresa = Empresa::lockForUpdate()->findOrFail($jornada->empresa_id);
             $jornada = Jornada::lockForUpdate()->findOrFail($jornada->id);
+            if ($ingreso && ! $salida && (! $empresa->is_active || $persona->activo === false || $empresa->id !== $persona->empresa_id)) {
+                throw new MarcaRechazada('No puedes dejar una jornada abierta sin una asignación activa en esta empresa.');
+            }
             $this->validar($jornada, $ingreso, $salida, $extra);
 
             $cambios = [];
@@ -62,6 +70,8 @@ final class CorregirJornada
             $jornada->por_revisar = $extra !== null && $jornada->horas_extra === 0;
             $jornada->save();
             $jornada->correcciones()->createMany(array_values($cambios));
+
+            Actividad::registrar($ingreso ? 'Jornada corregida' : 'Jornada anulada', $jornada, ['campos' => array_keys($cambios)]);
 
             return $jornada;
         });

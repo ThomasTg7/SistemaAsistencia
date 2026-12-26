@@ -29,7 +29,7 @@ trait CreaAsistencia
         ]);
     }
 
-    protected function crearTrabajador(?Turno $turno, string $rut = '12345678-5', ?Empresa $empresa = null): Trabajador
+    protected function crearTrabajador(?Turno $turno, string $rut = '12345678-5', ?Empresa $empresa = null, string $fechaIngreso = '2026-12-01'): Trabajador
     {
         return Trabajador::create([
             'empresa_id' => $turno?->empresa_id ?? $empresa->id,
@@ -37,7 +37,7 @@ trait CreaAsistencia
             'nombres' => 'Ana María',
             'apellidos' => 'Soto Pérez',
             'rut' => $rut,
-            'fecha_ingreso' => '2026-12-01',
+            'fecha_ingreso' => $fechaIngreso,
         ]);
     }
 

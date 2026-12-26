@@ -34,7 +34,10 @@ final class ReporteAsistencia
             ->when($filtros['turno_id'] ?? null, fn (Builder $q, $id) => $q->where('turno_id', $id))
             ->when($filtros['desde'] ?? null, fn (Builder $q, $fecha) => $q->where('fecha', '>=', $fecha))
             ->when($filtros['hasta'] ?? null, fn (Builder $q, $fecha) => $q->where('fecha', '<=', $fecha))
-            ->when($filtros['rut'] ?? null, fn (Builder $q, $texto) => $q->whereHas('trabajador', fn (Builder $t) => $t->buscar($texto)))
+            ->when($filtros['sin_salida'] ?? false, fn (Builder $q) => $q->whereNotNull('ingreso_at')->whereNull('salida_at'))
+            ->when($filtros['rut'] ?? null, fn (Builder $q, $texto) => $q->whereIn('trabajador_id',
+                Trabajador::withoutGlobalScope('empresa')->whereIn('id', Jornada::select('trabajador_id'))->buscar($texto)->select('id')
+            ))
             ->orderByDesc('fecha')->orderByDesc('id');
 
         if (($filtros['estado'] ?? null) === self::POR_RESOLVER) {
@@ -118,11 +121,11 @@ final class ReporteAsistencia
      */
     private function sinJornadas(array $filtros, array $conJornada): array
     {
-        if ($filtros['estado'] ?? null) {
+        if (!empty($filtros['estado']) || !empty($filtros['sin_salida'])) {
             return [];
         }
 
-        return Trabajador::query()->with(['empresa', 'turnoHabitual'])
+        return Trabajador::query()->activos()->with(['empresa', 'turnoHabitual'])
             ->when($filtros['empresa_id'] ?? null, fn (Builder $q, $id) => $q->where('empresa_id', $id))
             ->when($filtros['turno_id'] ?? null, fn (Builder $q, $id) => $q->where('turno_id', $id))
             ->when($filtros['rut'] ?? null, fn (Builder $q, $texto) => $q->buscar($texto))
