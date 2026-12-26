@@ -112,7 +112,10 @@ class HistorialTest extends TestCase
 
         $this->assertTrue($this->jornada->fresh()->estaVacia());
         $this->assertSame(3, $this->jornada->marcas()->count());
-        $this->get('/historial-asistencia')->assertSee('No hay jornadas con estos filtros');
+        $this->get('/historial-asistencia')->assertOk()->assertSee('No hay jornadas.')
+            ->assertViewHas('jornadas', fn ($jornadas) => $jornadas->total() === 0);
+        $this->get('/historial-asistencia?rut=12345678')->assertOk()
+            ->assertSee('No hay jornadas con estos filtros.');
     }
 
     public function test_coordinador_solo_consulta(): void

@@ -1,3 +1,19 @@
+const formFiltrosHistorial = document.getElementById('form-filtros-historial');
+const temporadaHistorial = formFiltrosHistorial.elements.namedItem('temporada');
+
+if (temporadaHistorial) {
+    const { desde, hasta } = formFiltrosHistorial.elements;
+    temporadaHistorial.addEventListener('change', () => {
+        const temporada = temporadaHistorial.selectedOptions[0];
+        if (!temporada.value) return;
+        desde.value = temporada.dataset.desde;
+        hasta.value = temporada.dataset.hasta;
+    });
+    for (const fecha of [desde, hasta]) {
+        fecha.addEventListener('input', () => { temporadaHistorial.value = ''; });
+    }
+}
+
 // Correcciones del historial (administrador).
 const formCorregir = document.getElementById('form-corregir');
 

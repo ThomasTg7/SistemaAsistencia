@@ -8,6 +8,17 @@
     $puedeImportar = $usuario->can('personas.importar');
     $accionesLote = \App\Personas\LotePersonas::accionesPermitidas();
     $bancos = ['Banco de Chile', 'Banco Estado', 'Banco Santander', 'Scotiabank', 'Banco BCI', 'Itaú Corpbanca', 'Banco Bice', 'Banco Security', 'Banco Falabella', 'Banco Ripley', 'Consorcio', 'MACH', 'Mercado Pago', 'Tenpo'];
+    $estadosJornada = ['' => 'Toda la jornada', 'adentro' => 'Adentro', 'falta' => 'Faltan', 'salio' => 'Salieron'];
+    $estadosPersona = ['activos' => 'Activos', 'inactivos' => 'Inactivos', 'todos' => 'Todos'];
+    $empresaElegida = $empresas->firstWhere('id', $filtros['empresa_id']);
+    $turnoElegido = $turnos->firstWhere('id', $filtros['turno_id']);
+    $conFiltros = fn (array $cambios) => array_filter(array_replace($filtros, $cambios), fn ($valor) => $valor !== null && $valor !== '');
+    $secundarios = array_filter([
+        'activo' => $filtros['activo'] !== 'activos' ? 'Actividad · '.$estadosPersona[$filtros['activo']] : null,
+        'empresa_id' => $filtros['empresa_id'] !== null ? 'Empresa · '.($empresaElegida?->nombre ?? $filtros['empresa_id']) : null,
+        'turno_id' => $filtros['turno_id'] !== null ? 'Turno · '.($turnoElegido?->nombre ?? $filtros['turno_id']) : null,
+        'fecha' => $filtros['fecha'] ? 'Jornada del '.\Carbon\CarbonImmutable::parse($filtros['fecha'])->format('d/m/Y') : null,
+    ]);
 @endphp
 
 @section('contenido')
@@ -22,37 +33,73 @@
                 </div>
             @endif
         </div>
-        <form class="buscar" id="buscar-personas">
-            <input type="search" id="buscar-persona" name="buscar_rut" placeholder="Nombre o RUT" aria-label="Buscar por nombre o RUT" value="{{ $filtros['buscar_rut'] }}" autocomplete="off">
+        <form class="buscar" id="buscar-personas" method="GET" action="{{ route('trabajadores.index') }}">
+            @foreach($conFiltros(['buscar_rut' => null]) as $campo => $valor)
+                <input type="hidden" name="{{ $campo }}" value="{{ $valor }}">
+            @endforeach
+            <input type="search" id="buscar-persona" name="buscar_rut" maxlength="255" placeholder="Nombre o RUT" aria-label="Buscar por nombre o RUT" value="{{ $filtros['buscar_rut'] }}" autocomplete="off" enterkeyhint="search">
             <button type="submit" class="b claro">Buscar</button>
         </form>
         @can('asistencia.faltantes')
-        <div class="estados" id="filtros-persona">
-            @foreach(['' => 'Toda la jornada', 'adentro' => 'Adentro', 'falta' => 'Faltan', 'salio' => 'Salieron'] as $valor => $texto)
-                <button type="button" data-estado="{{ $valor }}" aria-pressed="{{ $filtros['estado'] === $valor ? 'true' : 'false' }}">{{ $texto }}</button>
-            @endforeach
-        </div>
+            <nav class="estados" id="filtros-persona" aria-label="Estado de la jornada">
+                @foreach($estadosJornada as $valor => $texto)
+                    <a href="{{ route('trabajadores.index', $conFiltros(['estado' => $valor, 'fecha' => $filtros['estado'] === $valor ? $filtros['fecha'] : null])) }}" @if($filtros['estado'] === $valor) aria-current="true" @endif>{{ $texto }}</a>
+                @endforeach
+            </nav>
         @endcan
-        <div class="por-empresa">
-            <select id="activo-persona" aria-label="Estado del trabajador">
-                @foreach(['activos' => 'Activos', 'inactivos' => 'Inactivos', 'todos' => 'Todos'] as $valor => $texto)
-                    <option value="{{ $valor }}" @selected($filtros['activo'] === $valor)>{{ $texto }}</option>
-                @endforeach
-            </select>
-            <select id="empresa-persona" aria-label="Empresa">
-                <option value="">Todas las empresas</option>
-                @foreach($empresas as $empresa)<option value="{{ $empresa->id }}" @selected($filtros['empresa_id'] == $empresa->id)>{{ $empresa->nombre }}{{ $empresa->is_active ? '' : ' (desactivada)' }}</option>@endforeach
-            </select>
-            <select id="turno-persona" aria-label="Turno">
-                <option value="">Todos los turnos</option>
-                @foreach($turnos as $turno)
-                    @if($filtros['empresa_id'] === null || $filtros['empresa_id'] == $turno->empresa_id)
-                        <option value="{{ $turno->id }}" @selected($filtros['turno_id'] === $turno->id)>{{ $turno->nombre }}{{ $filtros['empresa_id'] === null ? ' · '.$empresas->firstWhere('id', $turno->empresa_id)?->nombre : '' }}</option>
-                    @endif
-                @endforeach
-            </select>
-            @if($filtros['fecha'])
-                <p class="suave">Jornada del {{ \Carbon\CarbonImmutable::parse($filtros['fecha'])->format('d/m/Y') }}</p>
+        <div class="personas-filtros">
+            <details class="personas-filtros-detalle">
+                <summary class="b claro control-filtros">
+                    Más filtros
+                    @if($secundarios)<span class="filtros-cuenta">{{ count($secundarios) }}<span class="solo-lector"> activos</span></span>@endif
+                    <x-icono nombre="despues"/>
+                </summary>
+                <form class="campos" id="filtros-secundarios-personas" method="GET" action="{{ route('trabajadores.index') }}">
+                    @foreach(array_intersect_key($conFiltros([]), array_flip(['buscar_rut', 'estado', 'fecha'])) as $campo => $valor)
+                        <input type="hidden" name="{{ $campo }}" value="{{ $valor }}">
+                    @endforeach
+                    <label>Actividad
+                        <select id="activo-persona" name="activo">
+                            @foreach($estadosPersona as $valor => $texto)
+                                <option value="{{ $valor }}" @selected($filtros['activo'] === $valor)>{{ $texto }}</option>
+                            @endforeach
+                        </select>
+                    </label>
+                    <label>Empresa
+                        <select id="empresa-persona" name="empresa_id">
+                            <option value="">Todas las empresas</option>
+                            @if($filtros['empresa_id'] !== null && !$empresaElegida)
+                                <option value="{{ $filtros['empresa_id'] }}" selected>Empresa {{ $filtros['empresa_id'] }}</option>
+                            @endif
+                            @foreach($empresas as $empresa)
+                                <option value="{{ $empresa->id }}" @selected($filtros['empresa_id'] == $empresa->id)>{{ $empresa->nombre }}{{ $empresa->is_active ? '' : ' (desactivada)' }}</option>
+                            @endforeach
+                        </select>
+                    </label>
+                    <label>Turno
+                        <select id="turno-persona" name="turno_id">
+                            <option value="">Todos los turnos</option>
+                            @if($filtros['turno_id'] !== null && !$turnoElegido)
+                                <option value="{{ $filtros['turno_id'] }}" data-empresa="{{ $filtros['empresa_id'] }}" selected>Turno {{ $filtros['turno_id'] }}</option>
+                            @endif
+                            @foreach($turnos as $turno)
+                                <option value="{{ $turno->id }}" data-empresa="{{ $turno->empresa_id }}" @selected($filtros['turno_id'] === $turno->id)>{{ $turno->nombre }} · {{ $empresas->firstWhere('id', $turno->empresa_id)?->nombre }}</option>
+                            @endforeach
+                        </select>
+                    </label>
+                    <button type="submit" class="b">Aplicar filtros</button>
+                </form>
+            </details>
+            @if($secundarios || $filtros['buscar_rut'] !== '' || $filtros['estado'] !== '')
+                <a class="enlace filtros-restablecer" href="{{ route('trabajadores.index') }}">Limpiar filtros</a>
+            @endif
+            @if($secundarios)
+                <ul class="filtros-aplicados" aria-label="Filtros adicionales activos">
+                    @foreach($secundarios as $campo => $etiqueta)
+                        @php($quitar = $campo === 'turno_id' ? ['turno_id' => null, 'fecha' => null] : [$campo => null])
+                        <li><a class="filtro-aplicado" href="{{ route('trabajadores.index', $conFiltros($quitar)) }}" aria-label="Quitar filtro {{ $etiqueta }}"><span>{{ $etiqueta }}</span><span aria-hidden="true">×</span></a></li>
+                    @endforeach
+                </ul>
             @endif
         </div>
         @if($accionesLote && $trabajadores->isNotEmpty())
@@ -177,4 +224,5 @@
 
 @push('estilos')
     <link rel="stylesheet" href="{{ asset('css/personas.css') }}">
+    <link rel="stylesheet" href="{{ asset('css/filtros.css') }}">
 @endpush

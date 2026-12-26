@@ -1,0 +1,54 @@
+.control-filtros.b { min-height: 44px; padding-inline: 12px; }
+
+.filtros-cuenta {
+    display: inline-grid;
+    place-items: center;
+    min-width: 24px;
+    height: 24px;
+    padding-inline: 5px;
+    border-radius: 12px;
+    background: var(--marca);
+    color: #fff;
+    font-size: .875rem;
+}
+
+.filtros-aplicados {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 8px;
+}
+
+.filtros-aplicados > li { min-width: 0; max-width: 100%; }
+
+.filtro-aplicado {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    padding: 4px 12px;
+    border: 1px solid var(--linea);
+    border-radius: 12px;
+    background: var(--brote);
+    color: var(--hondo);
+    font-size: .875rem;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+    text-decoration: none;
+}
+
+.filtro-aplicado:hover { border-color: var(--marca); }
+.filtro-aplicado [aria-hidden] { font-size: 1.25rem; line-height: 1; }
+.filtros-restablecer { display: inline-flex; align-items: center; }
+
+.historial-filtros-activos { margin: 0 var(--lado) 12px; }
+.historial-filtros-activos > div {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0 12px;
+}
+
+.historial-filtros-activos > div > p { font-size: .9375rem; font-weight: 600; }
+.historial .con-lupa { min-width: 0; }
+.historial .buscar .control-filtros { min-height: 52px; }
