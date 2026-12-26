@@ -1,61 +1,55 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# Sistema de asistencia
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+Aplicación de asistencia para un contratista con varias empresas. Usa la hora de Santiago y conserva las jornadas nocturnas según la fecha de entrada. Funciona con Laravel 12, Blade y JavaScript. El marcaje por RUT, los QR y el Excel manual funcionan sin SMTP.
 
-## About Laravel
+## Empezar
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+Si ya hay datos, sigue la [guía de actualización](docs/despliegue-etapa-1.md). Los pasos siguientes corresponden a una **instalación vacía**.
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+1. Instala PHP compatible con `composer.lock`, Composer y las extensiones necesarias para la base, GD, XML, mbstring y ZIP con AES. Ejecuta `composer install` y `composer check-platform-reqs`. Los scripts y estilos de asistencia se sirven desde `public`.
+2. En un directorio nuevo, crea el archivo privado `.env` a partir de `.env.example`. Configura `APP_URL`, una base vacía MySQL o MariaDB, el almacenamiento, `SESSION_DRIVER=file` y `MAIL_MAILER=array`. Mantén `AUTH_RECUPERACION_CORREO=false`. En local usa `APP_ENV=local`. Revisa las variables heredadas y la caché de configuración antes de usar Artisan.
+3. Genera `APP_KEY` una sola vez con `php artisan key:generate`. Confirma el destino de base y ejecuta `php artisan migrate`. Se crean los roles Administración y Coordinador. La aplicación real se instala sin datos de demostración.
+4. En una terminal privada ejecuta `php artisan usuario:crear responsable "Nombre de la persona" --rol=admin`. Escribe la contraseña cuando se solicite. Cada integrante del equipo debe tener una cuenta individual.
+5. Sirve solo `public/` y da acceso de escritura a `storage/` y `bootstrap/cache/`. Usa HTTPS para probar la cámara. Inicia sesión y abre **Inicio → Ver pasos**. Si ocultas la guía, puedes retomarla en **Más → Ayuda**.
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+Para una demostración independiente en local se puede usar `.env.local.example` como `.env.local`, una base SQLite nueva en `database/demo.sqlite` y `--env=local` en cada comando de Artisan. Genera una clave propia, migra la base y elige entre crear el primer usuario o ejecutar `php artisan db:seed --env=local` exclusivamente en esa base vacía de demostración. El [generador de ejemplo](database/seeders/DemoSeeder.php) contiene los accesos ficticios. No expongas al público esa instancia.
 
-## Learning Laravel
+## Operación diaria
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
+- **Administración** configura la identidad de la aplicación, crea empresas, revisa los turnos y agrega personas. En **Más → Usuarios y roles** crea varias cuentas de coordinación, duplica roles o define otros desde cero. Elige las empresas de cada cuenta. Las funciones globales se reservan a Administración.
+- **Coordinador** abre Marcar desde Inicio y elige ingreso, salida o extra. Si la cámara falla, puede escribir el RUT. Ante **Sin confirmar**, consulta el resultado antes de repetir. No se guardan marcas sin conexión.
+- **Personas** permite importar un Excel, revisar conflictos, completar reingresos por separado e imprimir credenciales. Revisa cuántas personas están seleccionadas antes de confirmar un lote. Resuelve las jornadas abiertas antes de una baja o un traslado.
+- **Historial** permite filtrar por fechas, mes, año y temporada, descargar Excel y revisar correcciones según el permiso. Empezar otra temporada conserva los registros anteriores. Una empresa renombrada también se muestra con el nombre actualizado en las consultas históricas.
+- **Más → Actividad** permite investigar cambios. **Más → Respaldos** muestra el resultado de las copias y permite crearlas o descargarlas. Consulta la [guía de respaldos](docs/respaldos.md) para activar el cifrado, configurar una réplica y ensayar la restauración.
 
-You may also try the [Laravel Bootcamp](https://bootcamp.laravel.com), where you will be guided through building a modern Laravel application from scratch.
+## Pruebas aisladas
 
-If you don't feel like reading, [Laracasts](https://laracasts.com) can help. Laracasts contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
+En una copia de desarrollo con dependencias de prueba, clave propia y sin configuración cacheada, verifica que no haya variables de producción. Ejemplo en una sesión nueva de PowerShell para SQLite en memoria.
 
-## Laravel Sponsors
+```powershell
+$env:APP_ENV = 'testing'
+$env:DB_CONNECTION = 'sqlite'
+$env:DB_DATABASE = ':memory:'
+$env:DB_URL = ''
+$env:MAIL_MAILER = 'array'
+$env:SESSION_DRIVER = 'array'
+$env:CACHE_STORE = 'array'
+$env:QUEUE_CONNECTION = 'sync'
+php vendor/bin/phpunit --do-not-cache-result
+php artisan route:list --except-vendor
+php artisan schedule:list
+```
 
-We would like to extend our thanks to the following sponsors for funding Laravel development. If you are interested in becoming a sponsor, please visit the [Laravel Partners program](https://partners.laravel.com).
+La suite vuelve a crear tablas de prueba. Para repetirla en MariaDB, utiliza un servidor de ensayo con base desechable, credenciales exclusivas y permiso para crear bases temporales de restauración. No apuntes las pruebas a la base de uso diario.
 
-### Premium Partners
+## Diagnóstico
 
-- **[Vehikl](https://vehikl.com)**
-- **[Tighten Co.](https://tighten.co)**
-- **[Kirschbaum Development Group](https://kirschbaumdevelopment.com)**
-- **[64 Robots](https://64robots.com)**
-- **[Curotec](https://www.curotec.com/services/technologies/laravel)**
-- **[DevSquad](https://devsquad.com/hire-laravel-developers)**
-- **[Redberry](https://redberry.international/laravel-development)**
-- **[Active Logic](https://activelogic.com)**
+| Síntoma | Primera comprobación |
+|---|---|
+| Falta una opción o aparece 403 | Revisar rol, empresas asignadas, estado de la cuenta y si debe cambiar su contraseña. |
+| Se perdió la contraseña | Usar otra cuenta de Administración y [recuperar el acceso](docs/recuperar-acceso.md). |
+| No se puede marcar | Comprobar conexión, sesión, persona activa, período vigente, empresa y turno. |
+| Respaldo vencido | Ver el último intento y revisar con soporte el planificador, la clave, el destino y el espacio disponible. |
+| No llegan informes | Los envíos reales y la recuperación por correo quedan para la etapa 8B. Mientras tanto, usar Historial → Exportar Excel. |
 
-## Contributing
-
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
-
-## Code of Conduct
-
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
-
-## Security Vulnerabilities
-
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
-
-## License
-
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+Consulta el [plan](docs/plan-autogestion.md), el [registro de progreso](docs/progreso-implementacion.md) y el [informe de implementación](docs/informe-final-implementacion.md).

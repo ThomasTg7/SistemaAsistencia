@@ -1,6 +1,6 @@
 # Plan de implementación de la autogestión de SistemaAsistencia
 
-**Estado** · Implementación en curso. Base revisada en `47a7db7`. Las casillas se marcan al verificar cada entrega.
+**Estado** · Código implementado hasta la entrega 8 en la rama local `feature/autogestion-sistema-asistencia`, con base en `47a7db7`. Se indican las comprobaciones pendientes, incluidas las pruebas en dispositivos. Ver [informe y resultados](informe-final-implementacion.md). No iniciar 8B ni 9.
 
 ## Resultado esperado
 
@@ -21,14 +21,14 @@ La instalación incluye configurar HTTPS, correo, almacenamiento privado externo
 |---|---|---|
 | [x] 0 | Reproducir el sistema y ensayar una actualización sin pérdida | Base actual |
 | [x] 1 | Retirar borrados destructivos y preservar el historial | 0 |
-| [ ] 2A | Autorizar cada operación por permiso y empresa | 1 |
-| [ ] 2B | Crear roles y asignarlos a cuentas individuales | 2A |
-| [ ] 3 | Recuperar accesos y cerrar sesiones | 2B |
-| [ ] 4 | Automatizar y comprobar respaldos recuperables | 3 |
-| [ ] 5 | Guiar el primer ingreso y simplificar la navegación | 4 |
-| [ ] 6 | Verificar el Excel manual sin depender de correo | 5 |
-| [ ] 7 | Preparar temporadas y operar en terreno | 6 |
-| [ ] 8 | Revisar actividad, limpiar y probar antes de subir | 7 |
+| [x] 2A | Autorizar cada operación por permiso y empresa | 1 |
+| [x] 2B | Crear roles y asignarlos a cuentas individuales | 2A |
+| [x] 3 | Recuperar accesos y cerrar sesiones | 2B |
+| [x] 4 | Automatizar y comprobar respaldos recuperables en ensayo. Infraestructura real en 8B | 3 |
+| [ ] 5 | Guiar el primer ingreso y simplificar la navegación. Implementado, pendiente revisión visual y de uso | 4 |
+| [x] 6 | Verificar el Excel manual sin depender de correo | 5 |
+| [x] 7 | Preparar temporadas y operar en terreno. Credenciales y lotes probados por software, cámara e impresión física en 8 | 6 |
+| [ ] 8 | Revisar actividad, limpiar y probar antes de subir. Implementado, pendientes las pruebas en equipos reales | 7 |
 | [ ] 8B | Al subir a cPanelHost, implementar reportes automáticos, conectar correo y verificar la entrega | 8 |
 
 ## 0 · Línea base y protección de datos
@@ -84,7 +84,7 @@ La reserva de funciones globales es una decisión propuesta para evitar que un r
 1. Crear `roles` con ID, clave estable única, nombre único, descripción opcional e indicador de sistema. Crear `rol_permisos` con combinación única de rol y clave. Mantener en código un catálogo único con etiqueta, grupo y requisitos. Sembrar los dos registros iniciales mediante migración también en producción. No depender de `DemoSeeder`.
 2. Añadir `usuarios.rol_id` y relacionar `admin` y `coordinador` según `tipo_usuario`. Conservar `usuarios.usuario` como clave de texto y autor histórico. Detectar valores desconocidos antes del cambio y detener la migración con diagnóstico. No elevar privilegios. Comprobar que todos tienen rol antes de exigir la relación. Mantener la columna antigua hasta cerrar el período de reversión.
 3. Añadir alcance explícito «Todas las empresas» o «Solo las seleccionadas» con tabla `empresa_usuario`. Mantener acceso global para cuentas existentes al migrar. Administración es global. En acceso limitado exigir al menos una empresa al guardar. Una lista vacía nunca da acceso global. Las nuevas empresas entran solo en el alcance global.
-4. Sustituir gradualmente [CheckRole](../app/Http/Middleware/CheckRole.php), `role:admin`, `isAdmin()` y `$admin` por Gates y Policies de Laravel compartidos por rutas, controladores y Blade. Mantener una única comprobación del rol de sistema para las funciones reservadas. Denegar permisos desconocidos. No confiar en controles ocultos ni en campos de empresa enviados por el navegador.
+4. Sustituir gradualmente `CheckRole`, `role:admin`, `isAdmin()` y `$admin` por Gates y Policies de Laravel compartidos por rutas, controladores y Blade. Mantener una única comprobación del rol de sistema para las funciones reservadas. Denegar permisos desconocidos. No confiar en controles ocultos ni en campos de empresa enviados por el navegador.
 5. Aplicar el alcance antes de consultar fichas, indicadores, últimas marcas, faltantes, historial, filtros, totales, Excel e impresiones. Usar la empresa de la jornada para el pasado y la asignación vigente para operar. Comprobar origen y destino en traslados y copias. Autorizar individualmente los elementos de cada lote.
 6. Reemplazar la devolución completa de `getTrabajador()` por campos permitidos. Separar la vista básica de los campos privados, las últimas jornadas y los cambios futuros. No cargar información que el rol no pueda ver, incluso en JSON o diálogos ocultos. Permitir elegir empresa y turno al crear una persona sin dar acceso a su administración.
 7. Definir dependencias visibles. Exportar, corregir o anular requiere consultar historial. Las acciones de personas requieren su consulta. Gestionar turnos requiere verlos. Registrar extraordinarias requiere marcar. Importar columnas privadas requiere acceso a esos datos. Validar también al guardar en servidor. Un rol que solo marca recibe la confirmación mínima, sin historial general ni directorio de personal.

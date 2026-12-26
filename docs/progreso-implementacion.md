@@ -17,10 +17,21 @@ Cambio local 78eabfa. Se retiran los dos borrados y el Excel rotulado como respa
 
 Núcleo de roles en daa5354 y gestión en 32e2884. La integración incluye nuevos controles en las vistas, rutas, operaciones y consultas históricas. Primer bloque de 61 pruebas de integración superado con 475 aserciones. Los accesos sin autorización responden 403 en HTML y JSON. La relación de persona histórica se limita a nombre y RUT dentro de jornadas previamente filtradas.
 
-## 3 a 7 · En integración
+## 3 a 7 · Integración local
 
 - Sesiones y recuperación simulada, claves temporales y CSRF. 13 pruebas de acceso en SQLite, 215 aserciones. En MariaDB se detectó una dependencia de autoincremento en Ajustes. Se fijó la clave única en 1.
 - Ensayo de restauración de respaldo cifrado en MariaDB y SQLite. Se separó la base de pruebas de respaldo de la transacción envolvente. Ver docs/respaldos.md.
 - Actualización sobre la copia de MariaDB de la etapa 0. Tras aplicar las ocho migraciones se conservaron los recuentos y la suma de horas. Excel bruto sigue en 370 filas. Solicitudes GET a trece vistas de administración devolvieron 200 con los recursos del proyecto.
 - Los agentes se interrumpieron por límite de uso. El entorno programado no pudo acceder al repositorio local. El trabajo se retomó tras el mensaje del usuario del 26 de diciembre.
-- Siguiente control de integración en curso con ambos motores, incluidas importación, sesiones y lotes. Revisar resultados antes de marcar las casillas. No ejecutar 8B ni 9.
+- 3 · `09c3b43`. Recuperación simulada, cierre remoto y comprobación de sesiones. Dos administradores intentando desactivarse mutuamente dejaron uno activo.
+- 4 · `478dfc7`. Siete copias verificadas por defecto. Ensayos de recuperación, incidencias y alertas. Réplica real y cron pendientes de instalación.
+- 5 · `f084644`. Guía, navegación, identidad, permiso de consulta de faltantes independiente, lector local y operación única por marca. Falta comprobar los equipos reales.
+- 6 · `2146a76`. Excel abierto con 370 filas, incluidos los encabezados. Filtros de fecha, mes, año y temporadas.
+- 7 · `40b5a85`. Lotes, traslados, impresión y carga de 80 personas con 50 bajas. Se conservaron las jornadas y coincidieron los 30 faltantes.
+
+## 8 · Integración verificada en servidor de ensayo
+
+- Limpieza `807ea33` y prueba de dos coordinadores `911393c`. Actividad, comprobación de marcas originales, documentación y pruebas de permisos completadas en la rama.
+- `php vendor/bin/phpunit --do-not-cache-result` pasó 196 pruebas y 1.229 aserciones por motor. SQLite en memoria en 37,446 s y MariaDB 10.4.32 aislada en 77,417 s. La primera instancia temporal de MariaDB se cerró durante una repetición. La ejecución íntegra en una instancia limpia terminó bien. No se estableció la causa del cierre.
+- 75 rutas, dos tareas registradas, sintaxis de 15 scripts y lectura de un PNG con jsQR comprobadas. Dos envíos simultáneos con el mismo identificador produjeron una sola marca.
+- Las verificaciones de uso, aspecto visual, cámara e impresión en equipos reales siguen abiertas. Ver [informe final](informe-final-implementacion.md). No comenzar 8B ni 9.
