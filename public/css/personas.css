@@ -1,0 +1,39 @@
+.lote-controles {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .6rem;
+    margin: 0 var(--lado) 1rem;
+}
+
+.lote-controles label,
+#form-lote-personas fieldset label {
+    display: flex;
+    gap: .45rem;
+    align-items: center;
+}
+
+.lote-casilla {
+    display: flex;
+    align-items: center;
+    gap: .45rem;
+    padding: .25rem .6rem;
+    margin-bottom: .25rem;
+    cursor: pointer;
+}
+
+#form-lote-personas fieldset { padding: .5rem .8rem; }
+#vista-previa-lote ul { list-style: disc; padding-inline-start: 1.3rem; }
+
+.lote-controles input,
+.lote-casilla input,
+#form-lote-personas input[type=radio] {
+    width: 22px;
+    min-height: 22px;
+    flex: none;
+    accent-color: var(--marca);
+}
+
+li:has(> .lote-casilla:not([hidden])) { display: grid; grid-template-rows: auto 1fr; }
+
+.personas .por-empresa { display: grid; gap: .4rem; }

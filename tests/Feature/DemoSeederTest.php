@@ -51,7 +51,8 @@ class DemoSeederTest extends TestCase
         $this->assertSame([2, 4, 40], [Empresa::count(), Turno::count(), Trabajador::count()]);
         foreach (Trabajador::all() as $t) {
             $this->assertTrue($this->rutValido($t->rut), $t->rut);
-            $this->assertFileExists($this->publico.'/'.$t->qr_code);
+            $this->assertNull($t->qr_code);
+            $this->assertFileDoesNotExist($this->publico.'/qrcodes/'.$t->rut.'.png');
         }
 
         $ahora = CarbonImmutable::now();

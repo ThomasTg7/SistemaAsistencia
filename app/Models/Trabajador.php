@@ -19,6 +19,12 @@ class Trabajador extends Model
 
     protected $casts = ['activo' => 'boolean'];
 
+    public const CAMPOS_OPERATIVOS = ['id', 'empresa_id', 'turno_id', 'nombres', 'apellidos', 'rut', 'fecha_ingreso', 'activo'];
+
+    public const CAMPOS_PRIVADOS = ['banco', 'tipo_cuenta', 'numero_cuenta', 'numero_contacto', 'domicilio', 'afp', 'sistema_salud'];
+
+    protected $hidden = [...self::CAMPOS_PRIVADOS, 'qr_code'];
+
     protected static function booted(): void
     {
         static::created(function (Trabajador $trabajador): void {
@@ -92,19 +98,10 @@ class Trabajador extends Model
         $consulta->where($consulta->qualifyColumn('activo'), true);
     }
 
-    public function scopeEnPeriodo(Builder $consulta, string $fecha): void
-    {
-        $consulta->whereHas('periodosActividad', fn (Builder $q) => $q->incluye($fecha));
-    }
 
     public function getNombreCompletoAttribute()
     {
         return "{$this->nombres} {$this->apellidos}";
-    }
-
-    public function getQrCodeUrlAttribute()
-    {
-        return asset($this->qr_code);
     }
 
     /** Con números busca por RUT en cualquier formato; sin números, por todas las palabras del nombre. */

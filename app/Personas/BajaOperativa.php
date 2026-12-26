@@ -17,9 +17,10 @@ final class BajaOperativa
     public static function comprobar(Builder $jornadas, array $filtros, int $cambios, int $confirmados): ?JsonResponse
     {
         if ($jornadas->lockForUpdate()->first(['id']) !== null) {
+            $puedeVer = auth()->user()?->can('historial.ver');
             return response()->json([
-                'message' => 'Hay jornadas sin salida. Resuélvelas antes de continuar.',
-                'url_resolver' => self::urlResolver($filtros),
+                'message' => $puedeVer ? 'Hay jornadas sin salida. Resuélvelas antes de continuar.' : 'Hay jornadas sin salida. Solicita su resolución a Administración.',
+                'url_resolver' => $puedeVer ? self::urlResolver($filtros) : null,
             ], 409);
         }
 

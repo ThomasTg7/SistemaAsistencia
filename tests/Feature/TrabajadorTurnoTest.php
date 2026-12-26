@@ -3,10 +3,12 @@
 namespace Tests\Feature;
 
 use App\Asistencia\CorregirJornada;
+use App\Asistencia\FaltantesTurno;
 use App\Asistencia\OrigenMarca;
 use App\Asistencia\RegistrarMarca;
 use App\Asistencia\TipoMarca;
 use App\Models\CambioTurno;
+use App\Models\Rol;
 use App\Models\Trabajador;
 use App\Models\Turno;
 use Carbon\CarbonImmutable;
@@ -59,7 +61,7 @@ class TrabajadorTurnoTest extends TestCase
 
         $luis = Trabajador::sole();
         $this->assertSame([$this->noche->id, '12345678-5'], [$luis->turno_id, $luis->rut]);
-        $this->assertFileExists($this->publico.'/qrcodes/12345678-5.png');
+        $this->assertFileDoesNotExist($this->publico.'/qrcodes/12345678-5.png');
         $this->postJson('/trabajadores', $this->datos(['rut' => '12345678-5']))->assertUnprocessable()
             ->assertJsonPath('errors.rut.0', 'El valor de RUT ya está registrado.');
     }
@@ -175,6 +177,9 @@ class TrabajadorTurnoTest extends TestCase
 
         $r = $this->get("/trabajadores/{$ana->id}/qr")->assertOk()->assertHeader('content-type', 'image/png');
         $this->assertStringStartsWith("\x89PNG", $r->getContent());
+        $this->assertDatabaseMissing('actividad', ['accion' => 'personas.credenciales.descargar']);
+        $this->get("/trabajadores/{$ana->id}/qr?descargar=1")->assertOk();
+        $this->assertDatabaseHas('actividad', ['accion' => 'personas.credenciales.descargar', 'referencia' => $ana->id]);
     }
 
     public function test_rechaza_rut_con_digito_verificador_incorrecto(): void
@@ -191,7 +196,10 @@ class TrabajadorTurnoTest extends TestCase
         $ana->cambiosTurno()->create(['fecha' => $hoy->addDay()->toDateString(), 'turno_id' => $this->dia->id]);
         $otro = $this->crearTurnoDia($this->crearEmpresa('Otra'));
 
-        $this->putJson('/trabajadores/update', $this->datos(['id' => $ana->id, 'empresa_id' => $otro->empresa_id, 'turno_id' => $otro->id]))->assertOk();
+        $traslado = $this->datos(['id' => $ana->id, 'empresa_id' => $otro->empresa_id, 'turno_id' => $otro->id]);
+        $this->putJson('/trabajadores/update', $traslado)->assertConflict()->assertJsonPath('cambios_futuros', 1);
+        $this->assertSame(2, $ana->cambiosTurno()->count());
+        $this->putJson('/trabajadores/update', $traslado + ['confirmar_cambios' => 1])->assertOk();
 
         $this->assertSame([$pasado->id], $ana->cambiosTurno()->pluck('id')->all());
     }
@@ -204,5 +212,69 @@ class TrabajadorTurnoTest extends TestCase
         foreach (['12.345.678-k', '12345678k', '12.345'] as $texto) {
             $this->get('/trabajadores?buscar_rut='.$texto)->assertOk()->assertSee('data-rut="12345678-K"', false)->assertDontSee('data-rut="11111111-1"', false);
         }
+    }
+
+    public function test_editar_no_concede_datos_privados_ni_asignaciones_o_historial(): void
+    {
+        $ana = $this->crearTrabajador($this->noche);
+        $ana->update(['numero_cuenta' => 'Cuenta reservada 9991']);
+        $rol = Rol::create(['nombre' => 'Datos básicos']);
+        $rol->reemplazarPermisos(['personas.ver', 'personas.editar']);
+        $usuario = $this->crearUsuario('coordinador');
+        $usuario->asignarRol($rol);
+        $usuario->save();
+        $this->actingAs($usuario);
+
+        $this->get("/trabajadores/{$ana->id}/ficha")->assertOk()->assertSee('Editar datos')
+            ->assertDontSee('Cuenta reservada 9991')->assertDontSee('numero_cuenta')
+            ->assertDontSee('Últimos días')->assertDontSee('Descargar QR')->assertDontSee('Cambiar turno habitual');
+        $this->getJson("/trabajadores/{$ana->id}")->assertOk()->assertJsonMissingPath('numero_cuenta')->assertJsonMissingPath('cambios_turno');
+        $this->get("/trabajadores/{$ana->id}/qr")->assertForbidden();
+        $datos = ['id' => $ana->id, 'nombres' => 'Ana', 'apellidos' => 'Soto Pérez', 'fecha_ingreso' => '2026-12-01'];
+        $this->putJson('/trabajadores/update', $datos + ['numero_cuenta' => 'Cambio indebido'])->assertForbidden();
+        $this->putJson('/trabajadores/update', $datos + ['turno_id' => $this->dia->id])->assertForbidden();
+        $this->putJson('/trabajadores/update', $datos)->assertOk();
+        $this->assertSame(['Ana', 'Cuenta reservada 9991', $this->noche->id], [
+            $ana->fresh()->nombres, $ana->fresh()->numero_cuenta, $ana->fresh()->turno_id,
+        ]);
+    }
+
+    public function test_traslado_conserva_la_jornada_y_aplica_el_turno_de_destino_ese_dia(): void
+    {
+        $ana = $this->crearTrabajador($this->noche);
+        $fecha = '2026-12-22';
+        $this->travelTo($this->hora("$fecha 16:45"));
+        $excepcion = $ana->cambiosTurno()->create(['fecha' => $fecha, 'turno_id' => $this->dia->id]);
+        $marcador = app(RegistrarMarca::class);
+        $origen = $marcador->registrar($ana->rut, TipoMarca::Ingreso, $this->hora("$fecha 07:00"), OrigenMarca::Qr)->jornada;
+        $destino = $this->crearTurnoNoche($this->crearEmpresa('Destino'));
+        $traslado = ['empresa_id' => $destino->empresa_id, 'turno_id' => $destino->id];
+        $url = route('trabajadores.trasladar', $ana);
+        $this->putJson($url, $traslado)->assertConflict();
+        $marcador->registrar($ana->rut, TipoMarca::Salida, $this->hora("$fecha 16:00"), OrigenMarca::Qr);
+        $this->putJson($url, $traslado)->assertOk();
+
+        $this->assertSame([$ana->id], FaltantesTurno::consultar($destino, $fecha, TipoMarca::Ingreso)['trabajadores']->modelKeys());
+        $nueva = $marcador->registrar($ana->rut, TipoMarca::Ingreso, $this->hora("$fecha 17:00"), OrigenMarca::Qr)->jornada;
+        $this->assertSame($destino->id, $nueva->turno_id);
+        $this->assertSame($excepcion->id, $ana->cambiosTurno()->sole()->id);
+        $corregida = app(CorregirJornada::class)->corregir(
+            $origen, $this->hora("$fecha 07:05"), $this->hora("$fecha 16:00"), null, 'Ajuste del registro original', 'admin',
+        );
+        $this->assertSame([$this->dia->empresa_id, $this->dia->id, '07:00'], [
+            $corregida->empresa_id, $corregida->turno_id, $corregida->inicio_programado->format('H:i'),
+        ]);
+    }
+
+    public function test_corregir_nombre_de_empresa_conserva_su_id_y_rechaza_duplicados(): void
+    {
+        $empresa = $this->noche->empresa;
+        $otra = $this->crearEmpresa('Fundo Otro');
+        $url = route('configuracion.turnos.empresa.editar', $empresa);
+        $this->putJson($url, ['nombre_empresa' => 'fundo  otro'])->assertUnprocessable();
+        $this->putJson($url, ['nombre_empresa' => 'Fundo Norte'])->assertOk();
+        $this->assertSame('Fundo Norte', $empresa->fresh()->nombre);
+        $this->assertSame($empresa->id, $this->noche->fresh()->empresa_id);
+        $this->assertSame('Fundo Otro', $otra->fresh()->nombre);
     }
 }

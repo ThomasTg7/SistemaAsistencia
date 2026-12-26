@@ -50,7 +50,7 @@ class TurnoControllerTest extends TestCase
         $this->actingAs($this->crearUsuario('coordinador'));
 
         $this->postJson('/turnos', $this->datos(['nombre' => 'Otro']))->assertForbidden();
-        $this->post('/turnos', $this->datos(['nombre' => 'Otro']))->assertRedirect('/inicio');
+        $this->post('/turnos', $this->datos(['nombre' => 'Otro']))->assertForbidden();
         $this->assertSame(1, Turno::count());
         $this->get('/configuracion-turnos')->assertOk()->assertSee('Noche')->assertDontSee('Agregar turno');
     }

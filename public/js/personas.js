@@ -3,46 +3,35 @@ const filas = [...document.querySelectorAll('#gente a')];
 const buscador = document.getElementById('buscar-persona');
 const selectorEmpresa = document.getElementById('empresa-persona');
 const selectorActividad = document.getElementById('activo-persona');
+const selectorTurno = document.getElementById('turno-persona');
 const panelFicha = document.getElementById('ficha');
 const botonesEstado = [...document.querySelectorAll('#filtros-persona [data-estado]')];
 const enPc = window.matchMedia('(min-width: 900px)');
 
-const sinTildes = (texto) => texto.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-const soloRut = (texto) => texto.toLowerCase().replace(/[^0-9k]/g, '');
-
-function filtrar() {
-    const texto = buscador.value.trim();
-    const estado = botonesEstado.find((b) => b.getAttribute('aria-pressed') === 'true').dataset.estado;
-    const palabras = sinTildes(texto).split(/[\s,]+/).filter(Boolean);
-    const coincide = /\d/.test(texto)
-        ? (d) => soloRut(d.rut).includes(soloRut(texto))
-        : (d) => palabras.every((p) => sinTildes(d.nombre).includes(p));
-    let visibles = 0;
-    for (const { dataset, parentElement } of filas) {
-        const ver = coincide(dataset) && (!estado || dataset.estado === estado) && (!selectorEmpresa.value || dataset.empresa === selectorEmpresa.value);
-        parentElement.hidden = !ver;
-        visibles += ver;
-    }
-    document.getElementById('sin-personas').hidden = visibles > 0;
-    document.getElementById('gente').hidden = visibles === 0;
-}
-buscador.addEventListener('input', filtrar);
-selectorEmpresa.addEventListener('change', filtrar);
-selectorActividad.addEventListener('change', () => {
+function aplicarFiltros(cambios = {}, conservarFecha = false) {
     const destino = new URL(location.href);
-    destino.searchParams.set('activo', selectorActividad.value);
-    for (const [clave, valor] of Object.entries({ buscar_rut: buscador.value, empresa_id: selectorEmpresa.value })) {
+    const filtros = {
+        buscar_rut: buscador.value, empresa_id: selectorEmpresa.value, turno_id: selectorTurno.value,
+        activo: selectorActividad.value, estado: botonesEstado.find((b) => b.getAttribute('aria-pressed') === 'true')?.dataset.estado,
+        ...cambios,
+    };
+    for (const [clave, valor] of Object.entries(filtros)) {
         if (valor) destino.searchParams.set(clave, valor);
         else destino.searchParams.delete(clave);
     }
+    if (!conservarFecha) destino.searchParams.delete('fecha');
+    destino.searchParams.delete('page');
     destino.hash = '';
     location.assign(destino);
+}
+document.getElementById('buscar-personas').addEventListener('submit', (evento) => {
+    evento.preventDefault();
+    aplicarFiltros({}, true);
 });
-botonesEstado.forEach((boton) => boton.addEventListener('click', () => {
-    botonesEstado.forEach((b) => b.setAttribute('aria-pressed', b === boton));
-    filtrar();
-}));
-filtrar();
+selectorEmpresa.addEventListener('change', () => aplicarFiltros({ turno_id: '' }));
+selectorTurno.addEventListener('change', () => aplicarFiltros());
+selectorActividad.addEventListener('change', () => aplicarFiltros());
+botonesEstado.forEach((boton) => boton.addEventListener('click', () => aplicarFiltros({ estado: boton.dataset.estado })));
 
 // La dirección guarda la persona abierta (#persona-12): el botón Atrás del teléfono vuelve a la lista.
 let pedido = 0;

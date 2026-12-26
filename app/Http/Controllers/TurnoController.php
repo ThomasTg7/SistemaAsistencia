@@ -7,6 +7,7 @@ use App\Asistencia\VentanaTurno;
 use App\Models\Empresa;
 use App\Models\Trabajador;
 use App\Models\Turno;
+use App\Support\Actividad;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -17,15 +18,24 @@ class TurnoController extends Controller
 {
     public function store(Request $request): JsonResponse
     {
-        $empresaId = $request->validate(['empresa_id' => 'required|integer|exists:empresas,id'])['empresa_id'];
-        $turno = Turno::create(['empresa_id' => $empresaId] + $this->validar($request, $empresaId));
+        $empresaId = $request->validate(['empresa_id' => 'required|integer'])['empresa_id'];
+        $turno = DB::transaction(function () use ($request, $empresaId) {
+            Empresa::lockForUpdate()->findOrFail($empresaId);
+            $turno = Turno::create(['empresa_id' => $empresaId] + $this->validar($request, $empresaId));
+            Actividad::registrar('Turno creado', $turno);
+
+            return $turno;
+        });
 
         return response()->json(['message' => 'Turno creado.', 'turno_id' => $turno->id], 201);
     }
 
     public function update(Request $request, Turno $turno): JsonResponse
     {
-        $turno->update($this->validar($request, $turno->empresa_id, $turno));
+        DB::transaction(function () use ($turno, $request) {
+            $turno->update($this->validar($request, $turno->empresa_id, $turno));
+            Actividad::registrar('Turno editado', $turno, ['campos' => array_keys($turno->getChanges())]);
+        });
 
         return response()->json(['message' => 'Turno guardado. Las jornadas ya iniciadas conservan su horario.']);
     }
@@ -33,33 +43,42 @@ class TurnoController extends Controller
     /** Activa o desactiva. Un turno nunca se borra, porque sus jornadas lo necesitan. */
     public function estado(Turno $turno): JsonResponse
     {
-        $asignados = $turno->activo
-            ? Trabajador::where('turno_id', $turno->id)
-                ->orWhereHas('cambiosTurno', fn ($c) => $c->where('turno_id', $turno->id)->where('fecha', '>=', TurnoVigente::hoy()))
-                ->count()
-            : 0;
-        if ($asignados > 0) {
-            $quienes = $asignados === 1 ? '1 trabajador' : "$asignados trabajadores";
+        return DB::transaction(function () use ($turno) {
+            Empresa::lockForUpdate()->findOrFail($turno->empresa_id);
+            $turno = Turno::lockForUpdate()->findOrFail($turno->id);
+            $asignados = $turno->activo
+                ? Trabajador::where('turno_id', $turno->id)
+                    ->orWhereHas('cambiosTurno', fn ($c) => $c->where('turno_id', $turno->id)->where('fecha', '>=', TurnoVigente::hoy()))
+                    ->count()
+                : 0;
+            if ($asignados > 0) {
+                $quienes = $asignados === 1 ? '1 trabajador' : "$asignados trabajadores";
 
-            return response()->json(['message' => "Reasigna $quienes antes de desactivar este turno."], 422);
-        }
+                return response()->json(['message' => "Reasigna $quienes antes de desactivar este turno."], 422);
+            }
 
-        $turno->update(['activo' => ! $turno->activo]);
+            $turno->update(['activo' => ! $turno->activo]);
 
-        return response()->json(['message' => $turno->activo ? 'Turno activado.' : 'Turno desactivado.']);
+            Actividad::registrar($turno->activo ? 'Turno activado' : 'Turno desactivado', $turno);
+
+            return response()->json(['message' => $turno->activo ? 'Turno activado.' : 'Turno desactivado.']);
+        }, 3);
     }
 
     public function copiar(Request $request, Empresa $empresa): JsonResponse
     {
         $origen = $request->validate([
-            'origen_id' => ['required', 'integer', 'exists:empresas,id', Rule::notIn([$empresa->id])],
+            'origen_id' => ['required', 'integer', Rule::notIn([$empresa->id])],
         ])['origen_id'];
 
+        Empresa::findOrFail($origen);
         [$copiados, $omitidos] = DB::transaction(function () use ($origen, $empresa) {
             $existentes = $empresa->turnos()->pluck('nombre')->map(fn ($n) => mb_strtolower($n));
             [$repetidos, $nuevos] = Turno::where('empresa_id', $origen)->where('activo', true)->orderBy('id')->get()
                 ->partition(fn (Turno $t) => $existentes->contains(mb_strtolower($t->nombre)));
             $nuevos->each(fn (Turno $t) => $t->replicate()->fill(['empresa_id' => $empresa->id])->save());
+
+            Actividad::registrar('Turnos copiados', $empresa, ['origen' => $origen, 'cantidad' => $nuevos->count()]);
 
             return [$nuevos->count(), $repetidos->count()];
         });

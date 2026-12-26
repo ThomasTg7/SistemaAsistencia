@@ -23,7 +23,7 @@ final class ImportarPersonas
     private array $empresas;
 
     /**
-     * @return array{nuevas: list<array<string, mixed>>, existentes: list<string>, errores: list<array{fila: int, nombre: string, mensaje: string}>}
+     * @return array{nuevas: list<array<string, mixed>>, existentes: list<string>, inactivas: list<array<string,mixed>>, errores: list<array{fila: int, nombre: string, mensaje: string}>}
      *
      * @throws ValidationException
      */
@@ -34,27 +34,44 @@ final class ImportarPersonas
             ->mapWithKeys(fn (Empresa $e) => [ColumnasPersona::clave($e->nombre) => [
                 $e, $e->turnos->mapWithKeys(fn ($t) => [ColumnasPersona::clave($t->nombre) => $t->id])->all(),
             ]])->all();
-        $registrados = Trabajador::pluck('rut')->flip();
+        $registrados = Trabajador::get(['id', 'rut', 'activo', 'empresa_id', 'turno_id'])->keyBy('rut');
+        $privados = array_diff(array_keys(ReglasPersona::datos()), ['nombres', 'apellidos', 'fecha_ingreso']);
+        $puedePrivados = auth()->user()->can('personas.datos_privados');
 
-        $resultado = ['nuevas' => [], 'existentes' => [], 'errores' => []];
+        $resultado = ['nuevas' => [], 'existentes' => [], 'inactivas' => [], 'errores' => []];
         $vistos = [];
         foreach ($filas as $numero => $fila) {
             $fila['rut'] = Rut::normalizar($fila['rut'] ?? '');
             $nombre = trim(($fila['nombres'] ?? '').' '.($fila['apellidos'] ?? '')) ?: $fila['rut'];
 
-            if ($registrados->has($fila['rut'])) {
+            $persona = $registrados->get($fila['rut']);
+            if (isset($vistos[$fila['rut']])) {
+                $error = "El RUT está repetido en la fila {$vistos[$fila['rut']]}.";
+            } elseif ($persona?->activo) {
+                $vistos[$fila['rut']] = $numero;
                 $resultado['existentes'][] = $nombre;
 
                 continue;
+            } elseif (! $puedePrivados && array_filter(array_intersect_key($fila, array_flip($privados)), fn ($v) => $v !== null)) {
+                $error = 'Quita los datos privados o pide a Administración que importe esta fila.';
+            } else {
+                $error = $this->revisar($fila);
+                if (! $error && $persona && ($persona->empresa_id !== $fila['empresa_id'] || $persona->turno_id !== $fila['turno_id'])) {
+                    $error = 'La ficha inactiva tiene otra empresa o turno. Revísala antes del reingreso.';
+                }
             }
-            $error = isset($vistos[$fila['rut']]) ? "El RUT está repetido en la fila {$vistos[$fila['rut']]}." : $this->revisar($fila);
             if ($error !== null) {
                 $resultado['errores'][] = ['fila' => $numero, 'nombre' => $nombre, 'mensaje' => $error];
 
                 continue;
             }
             $vistos[$fila['rut']] = $numero;
-            $resultado['nuevas'][] = $fila;
+            if ($persona) {
+                $resultado['inactivas'][] = ['id' => $persona->id, 'nombre' => $nombre, 'fecha_ingreso' => $fila['fecha_ingreso'],
+                    'empresa_id' => $persona->empresa_id, 'turno_id' => $persona->turno_id];
+            } else {
+                $resultado['nuevas'][] = $fila;
+            }
         }
 
         return $resultado;
@@ -63,7 +80,17 @@ final class ImportarPersonas
     /** @param list<array<string, mixed>> $nuevas Las que devolvió leer(). */
     public function guardar(array $nuevas): void
     {
-        DB::transaction(fn () => array_walk($nuevas, fn (array $persona) => Trabajador::create($persona)));
+        DB::transaction(function () use ($nuevas) {
+            $empresas = Empresa::whereIn('id', array_column($nuevas, 'empresa_id'))->where('is_active', true)->orderBy('id')->sharedLock()->pluck('id');
+            $turnos = \App\Models\Turno::whereIn('id', array_column($nuevas, 'turno_id'))->where('activo', true)->orderBy('id')->sharedLock()->pluck('empresa_id', 'id');
+            foreach ($nuevas as $persona) {
+                if (! $empresas->contains($persona['empresa_id']) || $turnos->get($persona['turno_id']) !== $persona['empresa_id']) {
+                    $this->rechazar('La empresa o el turno cambió. Vuelve a revisar la planilla.');
+                }
+                Trabajador::create($persona);
+            }
+            \App\Support\Actividad::registrar('Personas importadas', null, ['cantidad' => count($nuevas)]);
+        });
     }
 
     /** Primer error de la fila, o null. Si está bien, agrega empresa_id y turno_id. */

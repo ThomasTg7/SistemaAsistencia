@@ -62,6 +62,50 @@ class ImportarPersonasTest extends TestCase
         return $this->post('/trabajadores/importar', ['archivo' => $archivo, 'confirmar' => $confirmar ? 1 : 0], ['Accept' => 'application/json']);
     }
 
+    public function test_temporada_con_ochenta_personas_y_cincuenta_bajas_conserva_el_excel(): void
+    {
+        $this->travelTo($this->hora('2026-12-22 07:00'));
+        $this->crearTurnoNoche($this->dia->empresa);
+        $filas = [self::ENCABEZADOS];
+        foreach (range(10000000, 10000079) as $numero) {
+            $rut = collect(str_split('0123456789K'))->map(fn ($dv) => "$numero-$dv")
+                ->first(fn ($rut) => \App\Support\Rut::valido($rut));
+            $filas[] = ['Prize', 'Noche', 'Persona', 'Prueba', $rut, '2026-12-01'];
+        }
+        $filas[] = $filas[1];
+        $this->subir($this->archivo($filas))->assertOk()->assertJsonCount(80, 'nuevas')->assertJsonCount(1, 'errores');
+        array_pop($filas);
+        $this->subir($this->archivo($filas), confirmar: true)->assertCreated();
+        $this->subir($this->archivo($filas))->assertOk()->assertJsonCount(80, 'existentes');
+        $ids = Trabajador::orderBy('id')->pluck('id')->all();
+        $this->assertCount(80, $ids);
+
+        $aplicar = function (string $accion, array $ids, array $opciones = []) {
+            $confirmacion = $this->postJson(route('trabajadores.lotes.vista'),
+                compact('accion', 'ids') + ['seleccion' => 'marcados'] + $opciones)
+                ->assertOk()->assertJsonPath('cantidad', count($ids))->assertJsonPath('conflictos', [])->json('confirmacion');
+
+            return $this->postJson(route('trabajadores.lotes.confirmar'), compact('confirmacion'))->assertOk();
+        };
+        $aplicar('turno_habitual', $ids, ['turno_id' => $this->dia->id]);
+        $this->assertSame(80, Trabajador::where('turno_id', $this->dia->id)->count());
+        $hoja = $aplicar('imprimir', $ids);
+        $this->assertSame(80, substr_count($hoja->getContent(), '<article>'));
+        $this->get(route('trabajadores.qr', $ids[0]))->assertOk()->assertHeader('Content-Type', 'image/png');
+        $marca = ['rut' => $filas[1][4], 'origen' => 'qr'];
+        $this->postJson(route('asistencia.registrar'), $marca + ['tipo' => 'ingreso'])->assertCreated();
+        $this->travelTo($this->hora('2026-12-22 16:00'));
+        $this->postJson(route('asistencia.registrar'), $marca + ['tipo' => 'salida'])->assertCreated();
+        $reporte = fn () => app(\App\Asistencia\ReporteAsistencia::class)->excel()->getSheetByName('Registro Bruto')->toArray();
+        $antes = $reporte();
+        $this->assertCount(2, $antes);
+        $aplicar('baja', array_slice($ids, 0, 50));
+        $this->assertSame(30, Trabajador::activos()->count());
+        $this->assertSame($antes, $reporte());
+        $faltantes = \App\Asistencia\FaltantesTurno::consultar($this->dia, '2026-12-22', \App\Asistencia\TipoMarca::Ingreso);
+        $this->assertEqualsCanonicalizing(array_slice($ids, 50), $faltantes['trabajadores']->modelKeys());
+    }
+
     public function test_primero_revisa_y_solo_guarda_al_confirmar(): void
     {
         $this->crearTrabajador($this->dia, '22222222-2');
@@ -158,7 +202,25 @@ class ImportarPersonasTest extends TestCase
         $this->actingAs($this->crearUsuario('coordinador'));
 
         $this->subir($this->archivo([self::ENCABEZADOS]))->assertForbidden();
-        $this->get('/trabajadores/plantilla')->assertRedirect('/inicio');
+        $this->get('/trabajadores/plantilla')->assertForbidden();
         $this->get('/trabajadores')->assertOk()->assertDontSee('Cargar Excel');
+    }
+
+    public function test_reactivar_por_archivo_es_independiente_de_las_altas_y_no_sobrescribe(): void
+    {
+        $persona = $this->crearTrabajador($this->dia);
+        $persona->periodosActividad()->update(['fecha_retiro' => '2026-12-10']);
+        $persona->forceFill(['activo' => false])->save();
+        $archivo = $this->archivo([self::ENCABEZADOS,
+            ['Prize', 'Día', 'Otro', 'Nombre', $persona->rut, '11/12/2026'],
+            ['Prize', 'Día', 'Persona', 'Nueva', '11111111-1', '11/12/2026'],
+        ]);
+        $this->subir($archivo)->assertOk()->assertJsonCount(1, 'inactivas')->assertJsonCount(1, 'nuevas');
+        $this->subir($archivo, true)->assertCreated();
+        $this->assertFalse($persona->fresh()->activo);
+        $this->postJson('/trabajadores/importar', ['archivo' => $archivo, 'confirmar' => 1, 'reactivar' => 1])->assertOk();
+        $this->assertTrue($persona->fresh()->activo);
+        $this->assertSame('Ana María', $persona->fresh()->nombres);
+        $this->assertSame(2, $persona->periodosActividad()->count());
     }
 }
