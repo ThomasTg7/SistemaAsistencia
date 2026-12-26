@@ -32,10 +32,6 @@ class Trabajador extends Model
         });
     }
 
-    /**
-     * The attributes that are mass assignable.
-     * ✅ CAMBIO: Añadidos todos los nuevos campos para permitir la asignación masiva.
-     */
     protected $fillable = [
         'empresa_id',
         'turno_id',
@@ -43,7 +39,6 @@ class Trabajador extends Model
         'apellidos',
         'rut',
         'fecha_ingreso',
-        'qr_code',
         'banco',
         'tipo_cuenta',
         'numero_cuenta',
@@ -63,10 +58,6 @@ class Trabajador extends Model
 
     const UPDATED_AT = 'fecha_modificacion';
 
-    /**
-     * Get the company that the employee belongs to.
-     * Un trabajador PERTENECE A una empresa.
-     */
     public function empresa()
     {
         return $this->belongsTo(Empresa::class, 'empresa_id');
@@ -97,7 +88,6 @@ class Trabajador extends Model
     {
         $consulta->where($consulta->qualifyColumn('activo'), true);
     }
-
 
     public function getNombreCompletoAttribute()
     {

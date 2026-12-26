@@ -85,11 +85,6 @@ class Usuario extends Authenticatable
         return $this->rol?->esAdministracion() ?? false;
     }
 
-    public function isCoordinador(): bool
-    {
-        return $this->rol?->clave === Rol::COORDINADOR;
-    }
-
     /** @return list<int>|null */
     public function empresasPermitidas(): ?array
     {

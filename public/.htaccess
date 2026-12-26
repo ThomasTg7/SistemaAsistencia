@@ -5,6 +5,9 @@
 
     RewriteEngine On
 
+    # Los QR se entregan desde la ruta autenticada, incluso si quedan copias antiguas.
+    RewriteRule ^qrcodes(?:/|$) - [F,L,NC]
+
     # Handle Authorization Header
     RewriteCond %{HTTP:Authorization} .
     RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
