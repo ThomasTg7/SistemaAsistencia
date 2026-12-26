@@ -1,40 +1,32 @@
 @extends('layouts.app')
 @section('titulo', 'Mi cuenta')
+@include('accesos.estilos')
 
 @section('contenido')
     <div class="tope"><h1>Mi cuenta</h1></div>
-    <div class="hoja-simple">
+    <div class="hoja-simple accesos-hoja">
+        @include('accesos.mensajes')
         <dl class="datos">
             <dt>Nombre</dt><dd>{{ auth()->user()->nombre }}</dd>
             <dt>Usuario</dt><dd>{{ auth()->user()->usuario }}</dd>
-            <dt>Rol</dt><dd>{{ auth()->user()->isAdmin() ? 'Administrador' : 'Coordinador' }}</dd>
+            <dt>Rol</dt><dd>{{ auth()->user()->rol->nombre }}</dd>
         </dl>
 
-        @if(auth()->user()->isAdmin())
-            <section>
-                <h2>Cambiar contraseña</h2>
-                <form id="form-clave" class="campos" style="margin-top:14px">
-                    <label>De quién
-                        <select name="target_usuario">
-                            <option value="">Mi cuenta</option>
-                            @foreach($usuarios->where('usuario', '!=', auth()->user()->usuario) as $usuario)
-                                <option value="{{ $usuario->usuario }}">{{ $usuario->nombre }} ({{ $usuario->usuario }})</option>
-                            @endforeach
-                        </select>
-                    </label>
-                    <label id="campo-actual">Contraseña actual <input type="password" name="current_password" required autocomplete="current-password"></label>
-                    <label>Contraseña nueva <input type="password" name="new_password" minlength="8" required autocomplete="new-password"><small>Mínimo 8 caracteres.</small></label>
-                    <label>Repite la contraseña nueva <input type="password" name="new_password_confirmation" required autocomplete="new-password"></label>
-                    <p class="error" role="alert"></p>
-                    <button type="submit" class="b">Cambiar contraseña</button>
-                </form>
-            </section>
-        @endif
+        @can('administrar')
+            <p><a class="b claro" href="{{ route('usuarios.index') }}">Usuarios</a></p>
+        @endcan
+
+        <section>
+            <h2>Cambiar contraseña</h2>
+            <form method="POST" action="{{ route('password.change') }}" class="campos accesos-form">
+                @csrf
+                <label>Contraseña actual <input type="password" name="current_password" required autocomplete="current-password"></label>
+                <label>Contraseña nueva <input type="password" name="new_password" minlength="8" required autocomplete="new-password"><small>Mínimo 8 caracteres.</small></label>
+                <label>Repite la contraseña nueva <input type="password" name="new_password_confirmation" required autocomplete="new-password"></label>
+                <button type="submit" class="b">Cambiar contraseña</button>
+            </form>
+        </section>
 
         <form method="POST" action="{{ route('logout') }}">@csrf<button type="submit" class="b claro">Cerrar sesión</button></form>
     </div>
 @endsection
-
-@if(auth()->user()->isAdmin())
-    @push('scripts')<x-script nombre="cuenta"/>@endpush
-@endif
