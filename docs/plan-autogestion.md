@@ -20,7 +20,7 @@ La instalación incluye configurar HTTPS, correo, almacenamiento privado externo
 | Entrega | Objetivo comprobable | Depende de |
 |---|---|---|
 | [x] 0 | Reproducir el sistema y ensayar una actualización sin pérdida | Base actual |
-| [ ] 1 | Retirar borrados destructivos y preservar el historial | 0 |
+| [x] 1 | Retirar borrados destructivos y preservar el historial | 0 |
 | [ ] 2A | Autorizar cada operación por permiso y empresa | 1 |
 | [ ] 2B | Crear roles y asignarlos a cuentas individuales | 2A |
 | [ ] 3 | Recuperar accesos y cerrar sesiones | 2B |

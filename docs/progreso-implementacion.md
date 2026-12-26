@@ -9,6 +9,10 @@ Inicio local del 26 de diciembre de 2026 a las 03:10 en Chile. Rama `feature/aut
 - La revisión previa generó seis vistas. La inspección visual en navegador local no fue autorizada. Verificación en dispositivos pendiente.
 - Para revertir en ensayo, usar una copia de la versión anterior y restaurar el volcado en otra base. Nunca reemplazar la base del usuario.
 
+## 1 · Bajas reversibles
+
+Cambio local 78eabfa. Se retiran los dos borrados y el Excel rotulado como respaldo. Los períodos mantienen el mismo RUT. Las pruebas de baja, turnos y registro pasaron 63 casos con 253 aserciones. La prueba de demostración requiere vaciar primero los períodos de la base temporal y se ajustó su limpieza. Se corrigió el ingreso de la persona de prueba con jornada de noviembre.
+
 ## En curso
 
-Etapa 1 y preparación de los componentes independientes de permisos y respaldos. Siguiente control de integración al eliminar las operaciones destructivas.
+Integrar 2A y 2B, verificar límites por empresa y continuar con las sesiones. No ejecutar el despliegue.

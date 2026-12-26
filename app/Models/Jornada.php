@@ -43,7 +43,9 @@ class Jornada extends Model
 
     public function trabajador(): BelongsTo
     {
-        return $this->belongsTo(Trabajador::class);
+        // La jornada pertenece a su empresa original aun después de un traslado.
+        return $this->belongsTo(Trabajador::class)->withoutGlobalScope('empresa')
+            ->select(['id', 'rut', 'nombres', 'apellidos']);
     }
 
     public function empresa(): BelongsTo

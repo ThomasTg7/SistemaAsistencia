@@ -2,8 +2,11 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Facades\DB;
 
 class Usuario extends Authenticatable
 {
@@ -13,18 +16,22 @@ class Usuario extends Authenticatable
 
     public $timestamps = false;
 
-    // ✅ ESTAS 3 LÍNEAS SON CRÍTICAS
     protected $primaryKey = 'usuario';
 
     public $incrementing = false;
 
     protected $keyType = 'string';
 
+    protected $attributes = [
+        'todas_las_empresas' => true,
+        'activo' => true,
+    ];
+
     protected $fillable = [
         'usuario',
         'password',
         'nombre',
-        'tipo_usuario', // ✅ AGREGADO
+        'tipo_usuario',
     ];
 
     protected $hidden = [
@@ -34,45 +41,62 @@ class Usuario extends Authenticatable
 
     protected $casts = [
         'password' => 'hashed',
+        'todas_las_empresas' => 'boolean',
+        'activo' => 'boolean',
+        'ultimo_ingreso_at' => 'datetime',
     ];
 
-    public function getAuthIdentifierName()
+    protected static function booted(): void
     {
-        return 'usuario';
+        static::creating(function (Usuario $usuario): void {
+            if ($usuario->rol_id === null) {
+                $usuario->rol_id = Rol::where('clave', $usuario->tipo_usuario ?? Rol::COORDINADOR)
+                    ->where('de_sistema', true)->firstOrFail()->id;
+            }
+        });
     }
 
-    public function getAuthIdentifier()
+    public function rol(): BelongsTo
     {
-        return $this->usuario;
+        return $this->belongsTo(Rol::class, 'rol_id');
     }
 
-    public function getAuthPassword()
+    public function empresas(): BelongsToMany
     {
-        return $this->password;
+        return $this->belongsToMany(Empresa::class, 'empresa_usuario', 'usuario', 'empresa_id');
     }
 
-    // ✅ NUEVOS MÉTODOS PARA VERIFICAR ROLES
-    /**
-     * Verifica si el usuario es administrador
-     */
-    public function isAdmin()
+    public function asignarRol(Rol $rol): void
     {
-        return $this->tipo_usuario === 'admin';
+        $this->rol()->associate($rol);
+        $this->tipo_usuario = $rol->esAdministracion() ? Rol::ADMIN : Rol::COORDINADOR;
     }
 
-    /**
-     * Verifica si el usuario es coordinador
-     */
-    public function isCoordinador()
+    public function isAdmin(): bool
     {
-        return $this->tipo_usuario === 'coordinador';
+        return $this->rol?->esAdministracion() ?? false;
     }
 
-    /**
-     * Verifica si el usuario tiene un rol específico
-     */
-    public function hasRole($role)
+    public function isCoordinador(): bool
     {
-        return $this->tipo_usuario === $role;
+        return $this->rol?->clave === Rol::COORDINADOR;
+    }
+
+    /** @return list<int>|null */
+    public function empresasPermitidas(): ?array
+    {
+        if ($this->isAdmin() || $this->todas_las_empresas) {
+            return null;
+        }
+
+        return DB::table('empresa_usuario')->where('usuario', $this->usuario)
+            ->orderBy('empresa_id')->pluck('empresa_id')->map(fn ($id) => (int) $id)->all();
+    }
+
+    public function empresaPermitida(int|string $id): bool
+    {
+        $empresas = $this->empresasPermitidas();
+
+        return $empresas === null || in_array((int) $id, $empresas, true);
     }
 }
