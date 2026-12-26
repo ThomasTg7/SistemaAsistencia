@@ -100,7 +100,7 @@ class InicioTest extends TestCase
         $this->get('/cuenta')->assertOk()->assertSee('Cambiar contraseña')->assertSee('Cerrar sesión');
 
         $this->actingAs($this->crearUsuario('coordinador'));
-        $this->get('/inicio')->assertDontSee('Turnos');
-        $this->get('/cuenta')->assertOk()->assertDontSee('Cambiar contraseña')->assertSee('Cerrar sesión');
+        $this->get('/inicio')->assertSee('Turnos')->assertDontSee('Usuarios y roles');
+        $this->get('/cuenta')->assertOk()->assertSee('Cambiar contraseña')->assertSee('Cerrar sesión');
     }
 }

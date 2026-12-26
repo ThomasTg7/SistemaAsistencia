@@ -460,3 +460,23 @@ details[open]::details-content { height: auto; opacity: 1; }
     @view-transition { navigation: none; }
     *, ::before, ::after, ::backdrop, ::details-content { animation-duration: .01ms !important; transition-duration: .01ms !important; transition-delay: 0s !important; }
 }
+
+/* Administración y primera configuración */
+.guia-inicial { grid-column:1/-1; display:flex; align-items:center; gap:16px; flex-wrap:wrap; padding:20px; margin:16px; background:var(--brote); border-radius:18px; }
+.guia-inicial > div { flex:1 1 300px; }
+.guia-inicial h2 { margin-bottom:6px; }
+.bitacora { padding:0 var(--lado) 32px; max-width:1200px; margin:auto; }
+.bitacora form { grid-template-columns:repeat(auto-fit,minmax(min(100%,175px),1fr)); align-items:end; }
+.bitacora li { padding:14px 0; border-bottom:1px solid var(--linea); overflow-wrap:anywhere; }
+.hoja-simple > *, .bitacora label { min-width:0; }
+.cabecera .marca-nombre span { max-width:16vw; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.logo { object-fit:contain; }
+@media (min-width:900px) and (max-width:1150px) {
+    .cabecera { gap:14px; padding:0 16px; }
+    .cabecera nav a { padding:0 10px; font-size:16px; }
+}
+@media (max-width:410px) {
+    .campos .dos { grid-template-columns:minmax(0,1fr); }
+    .abajo a { font-size:12px; }
+}
+.sin-red { position:fixed; top:0; left:0; right:0; padding:12px; background:var(--ambar); text-align:center; font-weight:600; z-index:15; }

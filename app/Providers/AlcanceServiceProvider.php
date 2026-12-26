@@ -2,13 +2,13 @@
 
 namespace App\Providers;
 
-use App\Models\Empresa;
 use App\Models\Ajustes;
-use Illuminate\Support\Facades\View;
+use App\Models\Empresa;
 use App\Models\Jornada;
 use App\Models\Trabajador;
 use App\Models\Turno;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
 
 class AlcanceServiceProvider extends ServiceProvider

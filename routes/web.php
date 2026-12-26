@@ -1,102 +1,62 @@
 <?php
 
-use Illuminate\Support\Facades\Route;
-use App\Http\Controllers\PostulacionController;
-use App\Http\Controllers\TrabajadorController;
 use App\Http\Controllers\AsistenciaController;
-use App\Http\Controllers\HistorialController;
+use App\Http\Controllers\ConfiguracionController;
 use App\Http\Controllers\ConfiguracionTurnosController;
-use App\Http\Controllers\Auth\LoginController;
+use App\Http\Controllers\HistorialController;
 use App\Http\Controllers\ImportarPersonasController;
 use App\Http\Controllers\InicioController;
 use App\Http\Controllers\JornadaController;
+use App\Http\Controllers\TrabajadorController;
 use App\Http\Controllers\TurnoController;
+use Illuminate\Support\Facades\Route;
 
-/*
-|--------------------------------------------------------------------------
-| Rutas de Autenticación
-|--------------------------------------------------------------------------
-*/
-Route::middleware('guest')->group(function () {
-    Route::get('login', [LoginController::class, 'showLoginForm'])->name('login');
-    Route::post('login', [LoginController::class, 'login']);
-});
+require __DIR__.'/accesos.php';
+require __DIR__.'/respaldos.php';
 
-// La ruta de logout debe ser POST y estar fuera del grupo 'guest'
-Route::post('logout', [LoginController::class, 'logout'])->name('logout');
-
-
-/*
-|--------------------------------------------------------------------------
-| Rutas Protegidas de la Aplicación
-|--------------------------------------------------------------------------
-*/
-Route::middleware(['auth'])->group(function () {
+Route::middleware('auth')->group(function () {
+    require __DIR__.'/personas.php';
 
     Route::redirect('/', '/inicio', 301);
-
     Route::get('/inicio', [InicioController::class, 'index'])->name('inicio');
-    Route::get('/cuenta', [InicioController::class, 'cuenta'])->name('cuenta');
+    Route::get('/ayuda', [ConfiguracionController::class, 'ayuda'])->name('ayuda');
+    Route::middleware('can:administrar')->group(function () {
+        Route::view('/mas', 'mas')->name('mas');
+        Route::view('/configuracion', 'ajustes')->name('ajustes');
+        Route::post('/configuracion', [ConfiguracionController::class, 'guardar'])->name('ajustes.guardar');
+        Route::post('/guia/finalizar', [ConfiguracionController::class, 'finalizar'])->name('guia.finalizar');
+        Route::get('/actividad', [ConfiguracionController::class, 'actividad'])->name('actividad');
+        Route::post('/temporadas', [ConfiguracionController::class, 'temporada'])->name('temporadas.store');
+    });
 
-    require __DIR__.'/personas.php';
-    // Rutas para trabajadores (acceso general)
-    Route::get('/trabajadores', [TrabajadorController::class, 'index'])->name('trabajadores.index');
-    Route::post('/trabajadores', [TrabajadorController::class, 'store'])->name('trabajadores.store');
-    Route::get('/trabajadores/{id}', [TrabajadorController::class, 'getTrabajador'])->whereNumber('id')->name('trabajadores.get');
-    Route::get('/trabajadores/{trabajador}/ficha', [TrabajadorController::class, 'ficha'])->name('trabajadores.ficha');
-    Route::get('/trabajadores/{trabajador}/qr', [TrabajadorController::class, 'qr'])->name('trabajadores.qr');
-
-    // Rutas para registro de asistencia (acceso general)
-    Route::get('/registro-asistencia', [AsistenciaController::class, 'index'])->name('asistencia.index');
-    Route::post('/registro-asistencia', [AsistenciaController::class, 'registrar'])->name('asistencia.registrar');
-    Route::get('/asistencia/faltantes', [AsistenciaController::class, 'buscarFaltantes']);
-
-    // Rutas para historial de asistencias (acceso general)
-    Route::get('/historial-asistencia', [HistorialController::class, 'index'])->name('historial.index');
-    Route::redirect('/historial-asistencia/tabla-asistencias', '/historial-asistencia'); // Dirección antigua
-
-    // Ruta de configuración de turnos (solo lectura para todos)
-    Route::get('/configuracion-turnos', [ConfiguracionTurnosController::class, 'index'])->name('configuracion.turnos.index');
-
+    Route::get('/trabajadores', [TrabajadorController::class, 'index'])->name('trabajadores.index')->middleware('can:personas.ver');
+    Route::post('/trabajadores', [TrabajadorController::class, 'store'])->name('trabajadores.store')->middleware('can:personas.crear');
+    Route::get('/trabajadores/{id}', [TrabajadorController::class, 'getTrabajador'])->whereNumber('id')->name('trabajadores.get')->middleware('can:personas.editar');
+    Route::get('/trabajadores/{trabajador}/ficha', [TrabajadorController::class, 'ficha'])->name('trabajadores.ficha')->middleware('can:personas.ver');
+    Route::get('/trabajadores/{trabajador}/qr', [TrabajadorController::class, 'qr'])->name('trabajadores.qr')->middleware('can:personas.credenciales');
+    Route::get('/registro-asistencia', [AsistenciaController::class, 'index'])->name('asistencia.index')->middleware('can:asistencia.marcar');
+    Route::post('/registro-asistencia', [AsistenciaController::class, 'registrar'])->name('asistencia.registrar')->middleware('can:asistencia.marcar');
+    Route::get('/asistencia/confirmacion/{operacion}', [AsistenciaController::class, 'confirmar'])->whereUuid('operacion')->middleware('can:asistencia.marcar');
+    Route::get('/asistencia/faltantes', [AsistenciaController::class, 'buscarFaltantes'])->middleware('can:asistencia.faltantes');
+    Route::get('/historial-asistencia', [HistorialController::class, 'index'])->name('historial.index')->middleware('can:historial.ver');
+    Route::redirect('/historial-asistencia/tabla-asistencias', '/historial-asistencia')->middleware('can:historial.ver'); // Dirección antigua
+    Route::get('/configuracion-turnos', [ConfiguracionTurnosController::class, 'index'])->name('configuracion.turnos.index')->middleware('can:turnos.ver');
+    Route::get('/trabajadores/plantilla', [ImportarPersonasController::class, 'plantilla'])->name('trabajadores.plantilla')->middleware('can:personas.importar');
+    Route::post('/trabajadores/importar', [ImportarPersonasController::class, 'importar'])->name('trabajadores.importar')->middleware('can:personas.importar');
+    Route::put('/trabajadores/update', [TrabajadorController::class, 'update'])->name('trabajadores.update')->middleware('can:personas.editar');
+    Route::post('/trabajadores/{trabajador}/cambios-turno', [TrabajadorController::class, 'guardarCambioTurno'])->name('trabajadores.cambios.store')->middleware('can:personas.turnos');
+    Route::post('/asistencia/registrar-extraordinario', [AsistenciaController::class, 'registrarExtraordinario'])->name('asistencia.registrar.extraordinario')->middleware('can:asistencia.extraordinaria');
+    Route::get('/historial-asistencia/excel', [HistorialController::class, 'generarExcel'])->name('historial.excel')->middleware('can:historial.exportar');
+    Route::put('/jornadas/{jornada}', [JornadaController::class, 'update'])->name('jornadas.update')->middleware('can:historial.corregir');
+    Route::post('/jornadas/{jornada}/anular', [JornadaController::class, 'anular'])->name('jornadas.anular')->middleware('can:historial.anular');
+    Route::post('/turnos', [TurnoController::class, 'store'])->name('turnos.store')->middleware('can:turnos.gestionar');
+    Route::put('/turnos/{turno}', [TurnoController::class, 'update'])->name('turnos.update')->middleware('can:turnos.gestionar');
+    Route::post('/turnos/{turno}/estado', [TurnoController::class, 'estado'])->name('turnos.estado')->middleware('can:turnos.gestionar');
+    Route::post('/empresas/{empresa}/copiar-turnos', [TurnoController::class, 'copiar'])->name('turnos.copiar')->middleware('can:turnos.gestionar');
+    Route::post('/configuracion-turnos/crear-empresa', [ConfiguracionTurnosController::class, 'crearEmpresa'])->name('configuracion.turnos.crear')->middleware('can:administrar');
+    Route::post('/configuracion-turnos/desactivar/{empresa}', [ConfiguracionTurnosController::class, 'desactivarEmpresa'])->name('configuracion.turnos.desactivar')->middleware('can:administrar');
+    Route::post('/configuracion-turnos/reactivar/{empresa}', [ConfiguracionTurnosController::class, 'reactivarEmpresa'])->name('configuracion.turnos.reactivar')->middleware('can:administrar');
+    Route::delete('/trabajadores/{trabajador}/cambios-turno/{cambio}', [TrabajadorController::class, 'eliminarCambioTurno'])->name('trabajadores.cambios.destroy')->middleware('can:personas.turnos');
 });
 
-
-/*
-|--------------------------------------------------------------------------
-| Rutas Solo para ADMINISTRADOR
-|--------------------------------------------------------------------------
-*/
-Route::middleware(['auth', 'role:admin'])->group(function () {
-
-    // ✅ Cambio de contraseña (solo admin)
-    Route::post('/password/change', [LoginController::class, 'changePassword'])->name('password.change');
-
-    // ✅ Trabajadores: actualizar y eliminar (solo admin)
-    Route::get('/trabajadores/plantilla', [ImportarPersonasController::class, 'plantilla'])->name('trabajadores.plantilla');
-    Route::post('/trabajadores/importar', [ImportarPersonasController::class, 'importar'])->name('trabajadores.importar');
-    Route::put('/trabajadores/update', [TrabajadorController::class, 'update'])->name('trabajadores.update');
-    Route::post('/trabajadores/{trabajador}/cambios-turno', [TrabajadorController::class, 'guardarCambioTurno'])->name('trabajadores.cambios.store');
-    Route::delete('/trabajadores/{trabajador}/cambios-turno/{cambio}', [TrabajadorController::class, 'eliminarCambioTurno'])->name('trabajadores.cambios.destroy');
-
-    // ✅ Asistencia extraordinaria (solo admin)
-    Route::post('/asistencia/registrar-extraordinario', [AsistenciaController::class, 'registrarExtraordinario'])->name('asistencia.registrar.extraordinario');
-
-    // ✅ Historial: exportar Excel (solo admin)
-    Route::get('/historial-asistencia/excel', [HistorialController::class, 'generarExcel'])->name('historial.excel');
-
-
-
-    // ✅ Correcciones de jornadas (solo admin)
-    Route::put('/jornadas/{jornada}', [JornadaController::class, 'update'])->name('jornadas.update');
-    Route::post('/jornadas/{jornada}/anular', [JornadaController::class, 'anular'])->name('jornadas.anular');
-
-    // ✅ Configuración de turnos: todas las operaciones de escritura (solo admin)
-    Route::post('/turnos', [TurnoController::class, 'store'])->name('turnos.store');
-    Route::put('/turnos/{turno}', [TurnoController::class, 'update'])->name('turnos.update');
-    Route::post('/turnos/{turno}/estado', [TurnoController::class, 'estado'])->name('turnos.estado');
-    Route::post('/empresas/{empresa}/copiar-turnos', [TurnoController::class, 'copiar'])->name('turnos.copiar');
-    Route::post('/configuracion-turnos/crear-empresa', [ConfiguracionTurnosController::class, 'crearEmpresa'])->name('configuracion.turnos.crear');
-    Route::post('/configuracion-turnos/desactivar/{empresa}', [ConfiguracionTurnosController::class, 'desactivarEmpresa'])->name('configuracion.turnos.desactivar');
-    Route::post('/configuracion-turnos/reactivar/{empresa}', [ConfiguracionTurnosController::class, 'reactivarEmpresa'])->name('configuracion.turnos.reactivar');
-
-});
+Route::get('/identidad/logo', [ConfiguracionController::class, 'logo'])->name('identidad.logo');

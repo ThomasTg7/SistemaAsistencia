@@ -153,4 +153,20 @@ class AsistenciaControllerTest extends TestCase
         $this->actingAs($this->crearUsuario());
         $this->get('/registro-asistencia')->assertOk()->assertSee('Registro manual');
     }
+
+    public function test_una_peticion_incierta_se_consulta_y_repetirla_no_duplica(): void
+    {
+        $this->alas('2026-12-22 17:00');
+        $id = (string) \Illuminate\Support\Str::uuid();
+        $datos = ['operacion' => $id, 'tipo' => 'ingreso', 'origen' => 'qr', 'rut' => $this->ana->rut];
+        $this->getJson("/asistencia/confirmacion/$id")->assertNotFound();
+        $this->postJson('/registro-asistencia', $datos)->assertCreated();
+        $this->getJson("/asistencia/confirmacion/$id")->assertOk()->assertJsonPath('data.hora', '17:00');
+        $this->postJson('/registro-asistencia', $datos)->assertOk();
+        $datos['tipo'] = 'salida';
+        $this->postJson('/registro-asistencia', $datos)->assertStatus(409);
+        $this->assertSame(1, Marca::count());
+        $this->actingAs($this->crearUsuario());
+        $this->getJson("/asistencia/confirmacion/$id")->assertNotFound();
+    }
 }

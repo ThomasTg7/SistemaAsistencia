@@ -2,10 +2,11 @@
 @section('titulo', 'Marcar asistencia')
 @section('clase', 'pagina-marcar')
 
-@php($admin = auth()->user()->isAdmin())
+@php($admin = auth()->user()->can('asistencia.extraordinaria'))
 
 @section('contenido')
 <div class="marcar">
+    <p class="sin-red" role="status" id="sin-red" hidden>Sin conexión. Espera a que vuelva la red antes de marcar.</p>
     <section class="camara" data-tipo="ingreso">
         <video id="camara" autoplay playsinline muted></video>
         <h1 class="que grande"><span class="solo-lector">Marcando: </span><span id="modo">Ingreso</span></h1>
@@ -16,6 +17,7 @@
             <p id="resultado-persona" class="persona"></p>
             <p id="resultado-mensaje"></p>
             <div class="botones" id="resultado-acciones" hidden>
+                <button type="button" class="b claro" id="verificar-marca" hidden>Comprobar</button>
                 <button type="button" class="b claro" id="resultado-cerrar">Entendido</button>
                 <a class="b claro" id="resultado-sesion" href="{{ route('login') }}">Iniciar sesión</a>
             </div>
@@ -41,19 +43,21 @@
         </form>
 
         <div class="otros">
-            <button type="button" class="enlace" data-abrir="dialogo-faltantes">Ver quién falta</button>
+            @can('asistencia.faltantes')<button type="button" class="enlace" data-abrir="dialogo-faltantes">Ver quién falta</button>@endcan
             @if($admin)<button type="button" class="enlace" id="abrir-manual">Registro manual</button>@endif
         </div>
 
+        <label class="casilla"><input type="checkbox" id="sonido">Sonido en este dispositivo</label>
         <div class="ultimas">
-            <h3>Últimas marcas</h3>
+            <h3>{{ auth()->user()->can('historial.ver') ? 'Últimas marcas' : 'Confirmadas en esta pantalla' }}</h3>
             <ul id="ultimas" class="lista-simple">
-                @foreach($ultimas as $marca)<li><span>{{ $marca->trabajador->nombre_completo }}</span><span class="suave">{{ $marca->tipo->etiqueta() }} {{ $marca->marcada_at->format('H:i') }}</span></li>@endforeach
+                @foreach($ultimas as $marca)<li><span>{{ $marca->jornada->trabajador->nombre_completo }}</span><span class="suave">{{ $marca->tipo->etiqueta() }} {{ $marca->marcada_at->format('H:i') }}</span></li>@endforeach
             </ul>
         </div>
     </section>
 </div>
 
+@can('asistencia.faltantes')
 <dialog id="dialogo-faltantes">
     <h2>Quién falta</h2>
     <form id="form-faltantes" class="campos">
@@ -74,6 +78,7 @@
     <p id="faltantes-resumen" role="status" style="margin:18px 0 8px;font-weight:600"></p>
     <ul id="faltantes-lista" class="lista-simple"></ul>
 </dialog>
+@endcan
 
 @if($admin)
     <dialog id="dialogo-manual">
@@ -100,8 +105,8 @@
 @endsection
 
 @push('scripts')
-    <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
+    <script src="{{ asset('js/vendor/jsQR-1.4.0.js') }}"></script>
     <x-script nombre="asistencia"/>
-    <x-script nombre="modal_faltantes"/>
+    @can('asistencia.faltantes')<x-script nombre="modal_faltantes"/>@endcan
     @if($admin)<x-script nombre="registro_extraordinario"/>@endif
 @endpush

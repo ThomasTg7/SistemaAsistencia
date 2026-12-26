@@ -25,12 +25,20 @@ document.querySelectorAll('.tipos button').forEach((b) => b.addEventListener('cl
 elegirTipo(sessionStorage.getItem('tipoMarca') in NOMBRES ? sessionStorage.getItem('tipoMarca') : 'ingreso');
 
 // ---- Sonido: dos tonos agudos si se registró, uno grave si no ----
+const sonido = document.getElementById('sonido');
+sonido.checked = localStorage.getItem('sonido') !== 'no';
+sonido.addEventListener('change', () => localStorage.setItem('sonido', sonido.checked ? 'si' : 'no'));
+const conexion = () => { document.getElementById('sin-red').hidden = navigator.onLine; };
+window.addEventListener('online', conexion);
+window.addEventListener('offline', conexion);
+conexion();
+
 let audio;
 document.addEventListener('pointerdown', () => {
     try { audio ??= new AudioContext(); audio.resume(); } catch { /* Sin sonido también funciona. */ }
 });
 function sonar(exito) {
-    if (!audio) return;
+    if (!audio || !sonido.checked) return;
     (exito ? [[880, 0], [1320, .12]] : [[196, 0]]).forEach(([tono, espera]) => {
         const oscilador = audio.createOscillator();
         const volumen = audio.createGain();
@@ -56,15 +64,39 @@ function mostrarResultado({ clase, titulo, persona = '', mensaje, fijo = false, 
     if (!fijo) relojResultado = setTimeout(() => { resultado.hidden = true; }, 2500);
 }
 
+const verificar = document.getElementById('verificar-marca');
+function mostrarPendiente() {
+    ocupado = true;
+    verificar.hidden = false;
+    mostrarResultado({ clase: 'falla', titulo: 'SIN CONFIRMAR', fijo: true,
+        mensaje: 'Comprueba la última marca antes de repetirla. Si tienes dudas, revisa el historial.' });
+}
+function nuevaOperacion() {
+    if (window.crypto.randomUUID) return window.crypto.randomUUID();
+    // getRandomValues también está disponible sin HTTPS en la red local.
+    const bytes = window.crypto.getRandomValues(new Uint8Array(16));
+    bytes[6] = (bytes[6] & 15) | 64;
+    bytes[8] = (bytes[8] & 63) | 128;
+    return Array.from(bytes, (b, i) => ([4, 6, 8, 10].includes(i) ? '-' : '') + b.toString(16).padStart(2, '0')).join('');
+}
+
 async function registrar(rut, origen) {
     if (ocupado) return;
     ocupado = true;
     // Con red lenta, mostrar que se está enviando para que nadie se retire antes.
     const espera = setTimeout(() => mostrarResultado({ clase: 'espera', titulo: 'Registrando…', mensaje: 'Espera la confirmación.', fijo: true, sinCierre: true }), 500);
-    const r = await api('/registro-asistencia', 'POST', { rut, tipo, origen });
+    const operacion = nuevaOperacion();
+    sessionStorage.setItem('pendiente', operacion);
+    const r = await api('/registro-asistencia', 'POST', { rut, tipo, origen, operacion });
     clearTimeout(espera);
-    ultimoQrVisto = Date.now();
+    if (!r.estado || r.estado >= 500 || (r.estado < 400 && !r.datos?.success)) return mostrarPendiente();
+    sessionStorage.removeItem('pendiente');
+    resolver(r);
+}
 
+function resolver(r) {
+    ultimoQrVisto = Date.now();
+    verificar.hidden = true;
     if (r.ok) {
         const { nombres, apellidos } = r.datos.data;
         mostrarResultado({ clase: 'exito', titulo: 'Registrado', persona: `${nombres} ${apellidos}`, mensaje: r.datos.message });
@@ -75,13 +107,30 @@ async function registrar(rut, origen) {
         // Sin red, sesión vencida o falla del servidor: queda fijo para que nadie crea que marcó.
         ultimoQr = null;
         return mostrarResultado({
-            clase: 'falla', titulo: r.sinRespuesta ? 'SIN CONFIRMAR' : 'NO REGISTRADO',
-            mensaje: r.sinRespuesta ? 'El servidor no respondió. Vuelve a marcar.' : r.datos.message, fijo: true, sesionVencida: r.sesionVencida,
+            clase: 'falla', titulo: 'NO REGISTRADO',
+            mensaje: r.datos.message, fijo: true, sesionVencida: r.sesionVencida,
         });
     }
     ocupado = false;
 }
+verificar.addEventListener('click', async () => {
+    verificar.disabled = true;
+    const r = await api('/asistencia/confirmacion/' + sessionStorage.getItem('pendiente'));
+    verificar.disabled = false;
+    if (!r.ok) {
+        document.getElementById('resultado-mensaje').textContent = r.datos.message + ' Revisa el historial antes de repetir.';
+        document.getElementById('resultado-sesion').hidden = !r.sesionVencida;
+        return;
+    }
+    sessionStorage.removeItem('pendiente');
+    resolver(r);
+});
+if (sessionStorage.getItem('pendiente')) mostrarPendiente();
 document.getElementById('resultado-cerrar').addEventListener('click', () => {
+    if (verificar.disabled) return;
+    if (!verificar.hidden && !window.confirm('La marca sigue sin confirmar. ¿Ya revisaste el historial?')) return;
+    sessionStorage.removeItem('pendiente');
+    verificar.hidden = true;
     resultado.hidden = true;
     ocupado = false;
 });
@@ -128,7 +177,7 @@ const lienzo = document.createElement('canvas');
 const pincel = lienzo.getContext('2d', { willReadFrequently: true });
 
 function leerQr() {
-    if (ocupado || video.readyState < video.HAVE_ENOUGH_DATA) return;
+    if (!navigator.onLine || ocupado || video.readyState < video.HAVE_ENOUGH_DATA) return;
     const escala = Math.min(1, 640 / video.videoWidth);
     lienzo.width = video.videoWidth * escala;
     lienzo.height = video.videoHeight * escala;
@@ -151,8 +200,10 @@ async function abrirCamara() {
         video.srcObject = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
         mensaje.textContent = 'Acerca el QR de la credencial';
         setInterval(leerQr, 125);
-    } catch {
-        mensaje.textContent = 'No se pudo abrir la cámara. Puedes marcar con RUT.';
+    } catch (error) {
+        mensaje.textContent = (typeof jsQR === 'undefined' ? 'No se cargó el lector.' :
+            error.name === 'NotAllowedError' ? 'Permite la cámara en el navegador.' :
+            'No se pudo abrir la cámara.') + ' Puedes marcar con RUT.';
     }
 }
 abrirCamara();
