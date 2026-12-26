@@ -93,6 +93,33 @@ class PermisosRolesTest extends TestCase
         $this->assertSame(0, DB::table('rol_permisos')->where('permiso', 'administrar')->count());
     }
 
+    public function test_recepcion_se_asigna_sin_modificar_a_otros_coordinadores_y_se_puede_retirar(): void
+    {
+        $admin = $this->cuenta('admin', 'admin');
+        $uno = $this->cuenta('primero');
+        $dos = $this->cuenta('segundo');
+        $base = Rol::where('clave', Rol::COORDINADOR)->sole();
+        $this->actingAs($admin)->get(route('roles.create', ['duplicar' => $base->id]))
+            ->assertOk()->assertViewHas('permisos', $base->permisos());
+        $recepcion = array_values(array_diff($base->permisos(), ['personas.crear', 'historial.ver']));
+        $this->post(route('roles.store'), ['nombre' => 'Recepción', 'permisos' => $recepcion])
+            ->assertRedirect(route('roles.index'));
+        $rol = Rol::where('nombre', 'Recepción')->sole();
+        $datos = ['usuario' => $uno->usuario, 'nombre' => $uno->nombre, 'alcance' => 'todas'];
+        $this->put(route('usuarios.update'), $datos + ['rol_id' => $rol->id])->assertSessionHasNoErrors();
+        $this->actingAs($uno->fresh())->get(route('asistencia.index'))->assertOk();
+        $this->get(route('trabajadores.index'))->assertOk()->assertDontSee('id="agregar-persona"', false);
+        $this->postJson(route('trabajadores.store'))->assertForbidden();
+        $this->get(route('historial.index'))->assertForbidden();
+        $this->get(route('usuarios.index'))->assertForbidden();
+        $this->actingAs($dos->fresh())->get(route('historial.index'))->assertOk();
+        $this->get(route('trabajadores.index'))->assertOk()->assertSee('id="agregar-persona"', false);
+        $this->actingAs($admin)->put(route('usuarios.update'), $datos + ['rol_id' => $base->id])->assertSessionHasNoErrors();
+        $this->delete(route('roles.destroy', $rol))->assertRedirect(route('roles.index'));
+        $this->assertDatabaseMissing('roles', ['id' => $rol->id]);
+        $this->assertTrue($uno->fresh()->can('historial.ver'));
+    }
+
     private function cuenta(string $usuario, string $tipo = 'coordinador'): Usuario
     {
         return Usuario::create([
