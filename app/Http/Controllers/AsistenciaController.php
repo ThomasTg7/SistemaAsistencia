@@ -34,7 +34,12 @@ class AsistenciaController extends Controller
         $ultimas = auth()->user()->can('historial.ver')
             ? Marca::with('jornada.trabajador')->whereHas('jornada')->where('origen', '!=', OrigenMarca::Automatica)->orderByDesc('id')->limit(5)->get() : collect();
 
-        return view('registro_asistencia', compact('empresas', 'ultimas'));
+        // La última confirmación pertenece a esta sesión y debe seguir dentro del alcance actual.
+        $operacion = session('asistencia.ultima_operacion');
+        $ultimaPropia = $operacion ? Marca::with('jornada.trabajador')->whereHas('jornada')
+            ->where('usuario', auth()->id())->where('operacion', $operacion)->first() : null;
+
+        return view('registro_asistencia', compact('empresas', 'ultimas', 'ultimaPropia'));
     }
 
     /** Marca por QR o RUT, con la hora del servidor. */
@@ -63,6 +68,10 @@ class AsistenciaController extends Controller
         // Una petición simultánea pudo confirmar la marca durante el bloqueo del trabajador.
         if ($operacion && ! $respuesta->isSuccessful()) {
             return $this->comprobante($request, $operacion) ?? $respuesta;
+        }
+
+        if ($operacion && $respuesta->isSuccessful()) {
+            $request->session()->put('asistencia.ultima_operacion', $operacion);
         }
 
         return $respuesta;

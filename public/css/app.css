@@ -190,7 +190,7 @@ dialog form > .enlace:last-child, dialog > ul:last-child { margin-bottom: 24px; 
 
 /* Marcar */
 .pagina-marcar main { height: calc(100dvh - var(--nav)); }
-.marcar { display: grid; grid-template-rows: minmax(150px, 1fr) auto; height: 100%; background: #101d14; }
+.marcar { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(150px, 1fr) auto; height: 100%; background: #101d14; }
 .camara { --modo: var(--hoja); position: relative; display: grid; place-items: center; overflow: hidden; color: #fff; }
 .camara[data-tipo=salida] { --modo: #fff; }
 .camara[data-tipo=horas_extras] { --modo: var(--ambar); }
@@ -204,14 +204,14 @@ dialog form > .enlace:last-child, dialog > ul:last-child { margin-bottom: 24px; 
 .camara .que, .camara .guia { position: absolute; left: 0; right: 0; text-align: center; text-shadow: 0 1px 6px rgb(0 0 0 / .8); }
 .camara .que { top: 14px; font-size: 28px; }
 .camara .guia { bottom: 12px; padding: 0 16px; font-weight: 500; }
-.resultado { position: absolute; inset: 0; z-index: 2; display: grid; align-content: center; justify-items: center; gap: 6px; padding: 16px; background: color-mix(in srgb, var(--color, var(--marca)) 86%, transparent); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); text-align: center; }
+.resultado { position: fixed; inset: var(--alto-cabecera, 0px) 0 var(--nav); z-index: 9; color: white; overflow: auto; overflow-wrap: anywhere; display: grid; align-content: safe center; justify-items: center; gap: 6px; padding: 16px; background: color-mix(in srgb, var(--color, var(--marca)) 86%, transparent); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); text-align: center; }
 .resultado[data-clase=rechazo] { --color: var(--ambar); color: var(--tinta); }
 .resultado[data-clase=espera] { --color: var(--tinta); }
 .resultado[data-clase=falla] { --color: var(--rojo); }
 .resultado .grande { font-size: 32px; }
 .resultado .persona { font-size: 21px; font-weight: 600; }
 .resultado .persona:empty { display: none; }
-.resultado .botones { justify-content: center; margin-top: 8px; }
+.resultado .botones { flex-wrap: wrap; justify-content: center; margin-top: 8px; }
 .mandos { display: grid; gap: 12px; align-content: start; padding: 16px; overflow: auto; border-radius: 24px 24px 0 0; background: #fff; }
 .tipos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .tipos button { min-height: 74px; border-radius: 16px; background: var(--brote); font-size: 19px; font-weight: 700; }
@@ -224,7 +224,19 @@ dialog form > .enlace:last-child, dialog > ul:last-child { margin-bottom: 24px; 
 .teclado button { min-height: 50px; border: 1px solid var(--linea); border-radius: 12px; background: var(--fondo); font-size: 23px; }
 .teclado button:active { background: var(--brote); }
 .teclado .borrar { font-size: 18px; }
-.mandos .otros { display: flex; justify-content: center; gap: 24px; }
+.modos-marca { display: grid; gap: 4px; }
+.alternar-lector, .mandos .otros { display: flex; align-items: center; justify-content: center; gap: 12px; }
+.alternar-lector button { flex: 1; }
+.mandos .otros:not(:has(button)) { display: none; }
+.mandos .otros button { min-height: 44px; }
+.ultima-movil { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 0 8px; align-items: center; background: var(--brote); border-radius: 12px; padding: 8px 12px; font-size: 15px; }
+.ultima-movil > :first-child { grid-column: 1 / -1; font-size: 13px; color: var(--hondo); }
+.ultima-movil strong { overflow-wrap: anywhere; }
+.ultima-movil > :last-child { font-variant-numeric: tabular-nums; }
+.mandos :disabled, .resultado :disabled { opacity: .65; cursor: not-allowed; }
+.camara.sin-camara .marco, .con-teclado .marco { display: none; }
+.camara.sin-camara .guia, .con-teclado .guia { position: relative; bottom: auto; padding-top: 48px; }
+.con-teclado .camara video { visibility: hidden; }
 .ultimas { display: none; }
 .lista-simple li { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid var(--linea); }
 
@@ -370,7 +382,8 @@ button.turno:hover { border-color: var(--marca); }
     .resultado .grande { font-size: 50px; }
     .resultado .persona { font-size: 29px; }
     .mandos { gap: 16px; padding: 26px 28px; border-radius: 0; }
-    .abrir-rut { display: none; }
+    .ultima-movil { display: none; }
+    .alternar-lector:has(.abrir-rut[hidden]):has(#reintentar-camara[hidden]) { display:none; }
     .con-rut[hidden] { display: grid !important; }
     .mandos .otros { justify-content: flex-start; }
     .ultimas { display: block; }
@@ -409,8 +422,17 @@ button.turno:hover { border-color: var(--marca); }
 }
 @media (max-width: 899px) {
     .horas .fina { display: none; }
-    .con-teclado .marco, .con-teclado .otros, .con-teclado .abrir-rut { display: none; }
-    .con-teclado .marcar { grid-template-rows: minmax(110px, 1fr) auto; }
+    .con-teclado .camara { display: none; }
+    .con-teclado .marcar { grid-template-rows: minmax(0, 1fr); background: white; }
+    .con-teclado .mandos { border-radius: 0; grid-template-columns: minmax(0,1fr); }
+    .con-teclado .modos-marca { order: -1; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; }
+    .con-teclado .alternar-lector button { min-height: 44px; padding: 6px 12px; }
+    .con-teclado .tipos button { min-height: 48px; }
+    .con-teclado .mandos > * { min-width: 0; }
+    .con-teclado .ultima-movil { padding: 5px 10px; }
+    .con-teclado .ultima-movil > :first-child { position: absolute; clip-path: inset(50%); }
+    .marcar .mandos { min-width: 0; }
+    .camara .guia { font-size: 15px; }
 }
 
 /* Movimiento. Donde el navegador no lo soporte, el cambio es inmediato y nada deja de funcionar. */
@@ -479,4 +501,4 @@ details[open]::details-content { height: auto; opacity: 1; }
     .campos .dos { grid-template-columns:minmax(0,1fr); }
     .abajo a { font-size:12px; }
 }
-.sin-red { position:fixed; top:0; left:0; right:0; padding:12px; background:var(--ambar); text-align:center; font-weight:600; z-index:15; }
+.sin-red { padding: 10px; border-radius: 10px; background: var(--ambar); text-align: center; font-weight: 600; }

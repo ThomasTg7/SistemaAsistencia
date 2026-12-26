@@ -6,32 +6,47 @@
 
 @section('contenido')
 <div class="marcar">
-    <p class="sin-red" role="status" id="sin-red" hidden>Sin conexión. Espera a que vuelva la red antes de marcar.</p>
     <section class="camara" data-tipo="ingreso">
         <video id="camara" autoplay playsinline muted></video>
         <h1 class="que grande"><span class="solo-lector">Marcando: </span><span id="modo">Ingreso</span></h1>
         <div class="marco" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
         <p id="camara-mensaje" class="guia">Abriendo cámara…</p>
-        <div id="resultado" class="resultado" role="alert" hidden>
-            <p id="resultado-titulo" class="grande"></p>
-            <p id="resultado-persona" class="persona"></p>
-            <p id="resultado-mensaje"></p>
-            <div class="botones" id="resultado-acciones" hidden>
-                <button type="button" class="b claro" id="verificar-marca" hidden>Comprobar</button>
-                <button type="button" class="b claro" id="resultado-cerrar">Entendido</button>
-                <a class="b claro" id="resultado-sesion" href="{{ route('login') }}">Iniciar sesión</a>
-            </div>
-        </div>
     </section>
 
+    <div id="resultado" class="resultado" role="alert" tabindex="-1" hidden>
+        <p id="resultado-titulo" class="grande"></p>
+        <p id="resultado-persona" class="persona"></p>
+        <p id="resultado-mensaje"></p>
+        <div class="botones" id="resultado-acciones" hidden>
+            <button type="button" class="b claro" id="verificar-marca" hidden>Comprobar</button>
+            <button type="button" class="b claro" id="resultado-cerrar">Entendido</button>
+            <a class="b claro" id="resultado-sesion" href="{{ route('login') }}">Iniciar sesión</a>
+        </div>
+    </div>
+
     <section class="mandos">
+        <p class="sin-red" role="status" id="sin-red" hidden>Sin conexión. Espera a que vuelva la red antes de marcar.</p>
+        <div class="ultima-movil" role="status" id="ultima-movil" @if(!$ultimaPropia) hidden @endif>
+            <span>Última confirmación</span>
+            <strong id="ultima-nombre">{{ $ultimaPropia?->jornada->trabajador->nombre_completo }}</strong>
+            <span id="ultima-hora">@if($ultimaPropia){{ $ultimaPropia->tipo->etiqueta() }} {{ $ultimaPropia->marcada_at->format($ultimaPropia->marcada_at->isToday() ? 'H:i' : 'd/m H:i') }}@endif</span>
+        </div>
         <div class="tipos" role="group" aria-label="Qué se está marcando">
             <button type="button" data-tipo="ingreso" aria-pressed="true">Ingreso</button>
             <button type="button" data-tipo="salida" aria-pressed="false">Salida</button>
             <button type="button" data-tipo="horas_extras" aria-pressed="false">Extra</button>
         </div>
 
-        <button type="button" class="b claro abrir-rut">Marcar con RUT</button>
+        <div class="modos-marca">
+            <div class="alternar-lector">
+                <button type="button" class="b claro abrir-rut" aria-controls="form-rut" aria-expanded="false">Marcar con RUT</button>
+                <button type="button" class="b claro" id="reintentar-camara" hidden>Reintentar cámara</button>
+            </div>
+            <div class="otros">
+                @can('asistencia.faltantes')<button type="button" class="enlace" data-abrir="dialogo-faltantes">Ver quién falta</button>@endcan
+                @if($admin)<button type="button" class="enlace" id="abrir-manual">Registro manual</button>@endif
+            </div>
+        </div>
         <form id="form-rut" class="con-rut" hidden>
             {{-- El teclado de la pantalla reemplaza al del teléfono; en PC también se puede escribir. --}}
             <input class="num" name="rut" required maxlength="20" inputmode="none" autocomplete="off" placeholder="RUT" aria-label="RUT">
@@ -41,11 +56,6 @@
             </div>
             <button type="submit" class="b" id="marcar-rut">Marcar ingreso</button>
         </form>
-
-        <div class="otros">
-            @can('asistencia.faltantes')<button type="button" class="enlace" data-abrir="dialogo-faltantes">Ver quién falta</button>@endcan
-            @if($admin)<button type="button" class="enlace" id="abrir-manual">Registro manual</button>@endif
-        </div>
 
         <label class="casilla"><input type="checkbox" id="sonido">Sonido en este dispositivo</label>
         <div class="ultimas">
