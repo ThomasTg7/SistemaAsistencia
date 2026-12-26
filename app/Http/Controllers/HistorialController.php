@@ -7,12 +7,13 @@ use App\Asistencia\EstadoJornada;
 use App\Asistencia\ReporteAsistencia;
 use App\Asistencia\VentanaTurno;
 use App\Models\Empresa;
+use App\Models\Jornada;
 use App\Models\Turno;
 use App\Support\Actividad;
-use App\Models\Jornada;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -40,6 +41,7 @@ class HistorialController extends Controller
         $jornadas = (clone $consulta)->with(['correcciones', 'marcas'])->paginate(50)->withQueryString();
 
         return view('historial_asistencia', [
+            'temporadas' => DB::table('temporadas')->orderByDesc('desde')->get(),
             'filtros' => $filtros,
             'empresas' => Empresa::with(['turnos' => fn ($q) => $q->orderBy('hora_entrada')])->orderBy('nombre')->get(),
             'estados' => EstadoJornada::cases(),
@@ -92,10 +94,12 @@ class HistorialController extends Controller
     private function filtros(Request $request): array
     {
         $validador = Validator::make($request->query(), [
-            'empresa_id' => 'nullable|integer|exists:empresas,id',
-            'turno_id' => 'nullable|integer|exists:turnos,id',
+            'empresa_id' => 'nullable|integer',
+            'turno_id' => 'nullable|integer',
             'rut' => 'nullable|string|max:60',
             'sin_salida' => 'nullable|boolean',
+            'periodo' => 'nullable|in:mes,mes_anterior,anio,anio_anterior',
+            'temporada' => 'nullable|integer|exists:temporadas,id',
             'desde' => 'nullable|date_format:Y-m-d',
             'hasta' => 'nullable|date_format:Y-m-d'.($request->filled('desde') ? '|after_or_equal:desde' : ''),
             'estado' => ['nullable', Rule::in([ReporteAsistencia::POR_RESOLVER, ...array_column(EstadoJornada::cases(), 'value')])],
@@ -105,6 +109,23 @@ class HistorialController extends Controller
         }
 
         $datos = $validador->validated();
+        if (isset($datos['periodo'])) {
+            $hoy = CarbonImmutable::now(VentanaTurno::ZONA);
+            $base = match ($datos['periodo']) {
+                'mes_anterior' => $hoy->subMonthNoOverflow(),
+                'anio_anterior' => $hoy->subYearNoOverflow(),
+                default => $hoy,
+            };
+            $mes = str_starts_with($datos['periodo'], 'mes');
+            $datos['desde'] = ($mes ? $base->startOfMonth() : $base->startOfYear())->toDateString();
+            $datos['hasta'] = ($mes ? $base->endOfMonth() : $base->endOfYear())->toDateString();
+            unset($datos['periodo'], $datos['temporada']);
+        } elseif (isset($datos['temporada'])) {
+            $rango = DB::table('temporadas')->find($datos['temporada']);
+            $datos['desde'] = $rango->desde;
+            $datos['hasta'] = $rango->hasta;
+            unset($datos['temporada']);
+        }
         if (isset($datos['empresa_id'])) {
             Empresa::findOrFail($datos['empresa_id']);
         }
@@ -120,7 +141,7 @@ class HistorialController extends Controller
         ini_set('memory_limit', '512M');
         set_time_limit(300);
         $escritor = new Xlsx($this->reporte->excel($filtros));
-        Actividad::registrar('Exportación Excel', null, array_intersect_key($filtros, array_flip(['desde','hasta','turno_id'])), $filtros['empresa_id'] ?? null);
+        Actividad::registrar('Exportación Excel', null, array_intersect_key($filtros, array_flip(['desde', 'hasta', 'turno_id'])), $filtros['empresa_id'] ?? null);
         $fecha = CarbonImmutable::now(VentanaTurno::ZONA)->format('Y-m-d_H-i');
 
         return response()->streamDownload(fn () => $escritor->save('php://output'), "{$nombre}_{$fecha}.xlsx", [

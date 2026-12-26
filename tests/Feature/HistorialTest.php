@@ -121,7 +121,7 @@ class HistorialTest extends TestCase
 
         $this->get('/historial-asistencia')->assertOk()->assertDontSee('Eliminar todo')->assertDontSee('Corregir');
         $this->putJson("/jornadas/{$this->jornada->id}", [])->assertForbidden();
-        $this->get('/historial-asistencia/excel')->assertRedirect('/inicio');
+        $this->get('/historial-asistencia/excel')->assertForbidden();
     }
 
     public function test_descarga_excel_legible(): void

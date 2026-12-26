@@ -2,9 +2,9 @@
 @section('titulo', 'Historial')
 
 @php
-    $exportar = auth()->user()->isAdmin();
-    $corregir = auth()->user()->isAdmin();
-    $anular = auth()->user()->isAdmin();
+    $exportar = auth()->user()->can('historial.exportar');
+    $corregir = auth()->user()->can('historial.corregir');
+    $anular = auth()->user()->can('historial.anular');
     $valor = fn (string $campo) => $filtros[$campo] ?? '';
     $con = fn (array $cambios) => route('historial.index', array_filter(array_merge($filtros, $cambios), fn ($v) => $v !== null && $v !== ''));
     $nombresCampo = ['ingreso' => 'Ingreso', 'salida' => 'Salida', 'horas_extras' => 'Extra'];
@@ -160,8 +160,33 @@
                 <label>Hasta <input type="date" name="hasta" value="{{ $valor('hasta') }}"></label>
             </div>
             <p class="suave">Sin fechas se ven todos los días.</p>
+            <div class="botones" aria-label="Períodos rápidos">
+                @foreach(['mes' => 'Este mes', 'mes_anterior' => 'Mes anterior', 'anio' => 'Este año', 'anio_anterior' => 'Año anterior'] as $clave => $etiqueta)
+                    <button class="b claro" type="submit" name="periodo" value="{{ $clave }}">{{ $etiqueta }}</button>
+                @endforeach
+            </div>
+            @if($temporadas->isNotEmpty())
+                <label>O usar una temporada guardada
+                    <select name="temporada"><option value="">Usar las fechas de arriba</option>
+                    @foreach($temporadas as $temporada)<option value="{{ $temporada->id }}">{{ $temporada->nombre }} · {{ $fechaCorta($temporada->desde) }} a {{ $fechaCorta($temporada->hasta) }}</option>@endforeach
+                    </select>
+                </label>
+            @endif
             <div class="guardar"><button type="submit" class="b">Ver resultados</button><button type="button" class="b claro" data-cerrar>Cancelar</button></div>
         </form>
+        @can('administrar')
+            <details class="desplegable">
+                <summary>Guardar una temporada</summary>
+                <form method="POST" class="campos" action="{{ route('temporadas.store') }}">@csrf
+                    <label>Nombre<input name="nombre" required maxlength="60" placeholder="Verano 2027"></label>
+                    <div class="dos">
+                        <label>Desde<input type="date" name="desde" required value="{{ $valor('desde') }}"></label>
+                        <label>Hasta<input type="date" name="hasta" required value="{{ $valor('hasta') }}"></label>
+                    </div>
+                    <button class="b claro">Guardar y consultar</button>
+                </form>
+            </details>
+        @endcan
     </dialog>
 
     @if($exportar)
