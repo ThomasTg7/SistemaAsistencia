@@ -35,3 +35,7 @@ Núcleo de roles en daa5354 y gestión en 32e2884. La integración incluye nuevo
 - `php vendor/bin/phpunit --do-not-cache-result` pasó 196 pruebas y 1.229 aserciones por motor. SQLite en memoria en 37,446 s y MariaDB 10.4.32 aislada en 77,417 s. La primera instancia temporal de MariaDB se cerró durante una repetición. La ejecución íntegra en una instancia limpia terminó bien. No se estableció la causa del cierre.
 - 75 rutas, dos tareas registradas, sintaxis de 15 scripts y lectura de un PNG con jsQR comprobadas. Dos envíos simultáneos con el mismo identificador produjeron una sola marca.
 - Las verificaciones de uso, aspecto visual, cámara e impresión en equipos reales siguen abiertas. Ver [informe final](informe-final-implementacion.md). No comenzar 8B ni 9.
+
+## 8A · Revisión del 26 de diciembre
+
+El marcaje móvil separa QR y RUT, conserva la última confirmación propia y permite consultar faltantes con el teclado abierto. Se simplificaron los filtros y la presentación de Usuarios, Roles, Ayuda y Configuración. Pasaron 201 pruebas y 1.278 aserciones por motor. Ver [evidencia y comprobaciones pendientes](revision-8a.md). La etapa 8B no se inició.

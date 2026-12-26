@@ -1,6 +1,6 @@
 # Plan de implementación de la autogestión de SistemaAsistencia
 
-**Estado** · Código implementado hasta la entrega 8 en la rama local `feature/autogestion-sistema-asistencia`, con base en `47a7db7`. Se indican las comprobaciones pendientes, incluidas las pruebas en dispositivos. Ver [informe y resultados](informe-final-implementacion.md). No iniciar 8B ni 9.
+**Estado** · Código implementado hasta la entrega 8A en la rama local `feature/autogestion-sistema-asistencia`, con base en `47a7db7`. Se indican las comprobaciones pendientes, incluidas las pruebas en dispositivos. Ver [informe y resultados](informe-final-implementacion.md) y [pruebas móviles de 8A](revision-8a.md). No iniciar 8B ni 9.
 
 ## Resultado esperado
 
@@ -25,11 +25,12 @@ La instalación incluye configurar HTTPS, correo, almacenamiento privado externo
 | [x] 2B | Crear roles y asignarlos a cuentas individuales | 2A |
 | [x] 3 | Recuperar accesos y cerrar sesiones | 2B |
 | [x] 4 | Automatizar y comprobar respaldos recuperables en ensayo. Infraestructura real en 8B | 3 |
-| [ ] 5 | Guiar el primer ingreso y simplificar la navegación. Implementado, pendiente revisión visual y de uso | 4 |
+| [ ] 5 | Guiar el primer ingreso y simplificar la navegación. Revisado en navegador, pendiente uso en dispositivos físicos | 4 |
 | [x] 6 | Verificar el Excel manual sin depender de correo | 5 |
 | [x] 7 | Preparar temporadas y operar en terreno. Credenciales y lotes probados por software, cámara e impresión física en 8 | 6 |
 | [ ] 8 | Revisar actividad, limpiar y probar antes de subir. Implementado, pendientes las pruebas en equipos reales | 7 |
-| [ ] 8B | Al subir a cPanelHost, implementar reportes automáticos, conectar correo y verificar la entrega | 8 |
+| [x] 8A | Corregir el marcaje móvil, filtros y presentación de accesos. Verificación local en navegador | 8 |
+| [ ] 8B | Al subir a cPanelHost, implementar reportes automáticos, conectar correo y verificar la entrega | 8A |
 
 ## 0 · Línea base y protección de datos
 
@@ -171,9 +172,15 @@ La reserva de funciones globales es una decisión propuesta para evitar que un r
 4. **Documentación.** Sustituir el README genérico por instalación nueva, actualización, pruebas, operación diaria y diagnóstico. Actualizar la [guía de despliegue](despliegue-etapa-1.md) para distinguir una instalación vacía de una actualización. Incluir configuración del hosting, comprobaciones de correo y planificador, recuperación, restauración, manejo de QR anteriores y responsables de alertas.
 5. **Ensayo previo.** Ejecutar la suite completa con SQLite y las pruebas de migración, restricciones y concurrencia en MySQL aislado. Probar instalación limpia y actualización. Validar escritorio, Android e iPhone por HTTPS, cámara real, permisos denegados, pérdida de red, sesión vencida, impresión y Excel. Registrar lo no verificado. Comprobar que el proceso de actualización no reactiva usuarios ni reinicia preferencias.
 
+## 8A · Marcaje y revisión móvil previa a la subida
+
+- Mantener separados el teclado y el lector. Probar permisos tardíos, consulta de faltantes, estado sin conexión, recuperación de una operación incierta y cambio de sesión.
+- Conservar el último resultado confirmado y la navegación a las funciones autorizadas. Revisar filtros, cuentas, roles y horas de acceso en Santiago.
+- Consultar [resultados y pasos de prueba en teléfonos](revision-8a.md) antes de pasar al alojamiento.
+
 ## 8B · Última entrega al subir a cPanelHost
 
-**Inicio de esta etapa.** Esperar a que el responsable indique que comienza la subida. Hasta entonces detener la ejecución del plan principal tras la entrega 8. No modificar cPanel ni enviar correos por el solo hecho de leer el plan.
+**Inicio de esta etapa.** Esperar a que el responsable indique que comienza la subida. Hasta entonces detener la ejecución del plan principal tras la entrega 8A. No modificar cPanel ni enviar correos por el solo hecho de leer el plan.
 
 **Referencia del alojamiento.** El [plan Alta Performance de 5 GB](https://www.cpanelhost.cl/hosting-5gb-alta-performance) coincide con el presupuesto aproximado. Comprobar en la cuenta contratada las [características y cuotas](https://www.cpanelhost.cl/planes-hosting), disponibilidad e intervalo de cron, versión de PHP para consola, límite de adjuntos y almacenamiento. Distinguir las casillas incluidas, el límite de envío por hora y la frecuencia de los reportes que decide la aplicación.
 
@@ -218,4 +225,4 @@ La reserva de funciones globales es una decisión propuesta para evitar que un r
 
 ## Instrucción inicial para GPT Sol
 
-> Lee este plan y las instrucciones del repositorio. Ejecuta las entregas pendientes de la tabla hasta la 8 inclusive, de forma consecutiva, sin esperar confirmaciones entre ellas. Verifica sus dependencias, conserva los datos y cambios existentes y usa bases aisladas. Implementa las tareas y sus pruebas, actualiza la documentación y comunica resultados, pendientes y reversión. Si una comprobación requiere un dispositivo o servicio que no tienes, deja constancia sin marcarla como aprobada. Separa los cambios por entrega. Al terminar la entrega 8, espera la indicación de subida a cPanelHost antes de comenzar 8B.
+> Lee este plan y las instrucciones del repositorio. Ejecuta las entregas pendientes de la tabla hasta la 8A inclusive, de forma consecutiva, sin esperar confirmaciones entre ellas. Verifica sus dependencias, conserva los datos y cambios existentes y usa bases aisladas. Implementa las tareas y sus pruebas, actualiza la documentación y comunica resultados, pendientes y reversión. Si una comprobación requiere un dispositivo o servicio que no tienes, deja constancia sin marcarla como aprobada. Separa los cambios por entrega. Al terminar la entrega 8A, espera la indicación de subida a cPanelHost antes de comenzar 8B.
