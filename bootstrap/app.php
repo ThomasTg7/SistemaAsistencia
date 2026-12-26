@@ -1,9 +1,11 @@
 <?php
 
-use App\Http\Middleware\ComprobarCuentaActiva;
+use App\Http\Middleware\ConfigurarSesion;
+use App\Http\Middleware\ValidarSesion;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Session\Middleware\StartSession;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -12,19 +14,9 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware) {
-        // ✅ Excluir logout y cambio de contraseña de CSRF
-        $middleware->validateCsrfTokens(except: [
-            'logout',
-            'password/change',
-        ]);
-
-        // ✅ NUEVO: Registrar el middleware de roles con un alias
-        $middleware->alias([
-            'role' => \App\Http\Middleware\CheckRole::class,
-        ]);
-
-        $middleware->web(append: [ComprobarCuentaActiva::class]);
+        $middleware->web(prepend: [ConfigurarSesion::class], append: [ValidarSesion::class]);
+        $middleware->appendToPriorityList(StartSession::class, ValidarSesion::class);
     })
     ->withExceptions(function (Exceptions $exceptions) {
-        $exceptions->dontFlash(['current_password', 'password', 'password_confirmation', 'new_password', 'new_password_confirmation']);
+        $exceptions->dontFlash(['current_password', 'password', 'password_confirmation', 'new_password', 'new_password_confirmation', 'token']);
     })->create();

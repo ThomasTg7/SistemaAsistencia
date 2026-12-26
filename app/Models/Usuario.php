@@ -25,6 +25,8 @@ class Usuario extends Authenticatable
     protected $attributes = [
         'todas_las_empresas' => true,
         'activo' => true,
+        'requiere_cambio_clave' => false,
+        'version_sesion' => 1,
     ];
 
     protected $fillable = [
@@ -37,6 +39,7 @@ class Usuario extends Authenticatable
     protected $hidden = [
         'password',
         'remember_token',
+        'email_pendiente_token',
     ];
 
     protected $casts = [
@@ -44,6 +47,11 @@ class Usuario extends Authenticatable
         'todas_las_empresas' => 'boolean',
         'activo' => 'boolean',
         'ultimo_ingreso_at' => 'datetime',
+        'email_verified_at' => 'datetime',
+        'requiere_cambio_clave' => 'boolean',
+        'clave_temporal_vence_at' => 'datetime',
+        'clave_temporal_usada_at' => 'datetime',
+        'version_sesion' => 'integer',
     ];
 
     protected static function booted(): void

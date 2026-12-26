@@ -9,8 +9,9 @@ class Ajustes extends Model
 {
     protected $table = 'ajustes';
     public $timestamps = false;
+    public $incrementing = false;
     protected $fillable = ['nombre', 'logo', 'duracion_sesion', 'recordarme', 'guia_completada'];
-    protected $attributes = ['nombre' => 'AGROPLUS', 'duracion_sesion' => 720, 'recordarme' => true, 'guia_completada' => false];
+    protected $attributes = ['id' => 1, 'nombre' => 'AGROPLUS', 'duracion_sesion' => 720, 'recordarme' => true, 'guia_completada' => false];
     protected $casts = ['recordarme' => 'boolean', 'guia_completada' => 'boolean'];
 
     public static function actual(): self

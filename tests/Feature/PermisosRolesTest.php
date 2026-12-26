@@ -54,6 +54,9 @@ class PermisosRolesTest extends TestCase
         $this->actingAs($coordinador)->get(route('roles.index'))->assertForbidden();
         $this->actingAs($admin)->get(route('usuarios.index'))->assertOk();
         $this->get(route('cuenta'))->assertSee('Usuarios');
+        $this->get(route('usuarios.create'))->assertOk()->assertSee('Solo las seleccionadas');
+        $this->get(route('roles.create', ['duplicar' => Rol::where('clave', 'admin')->value('id')]))
+            ->assertOk()->assertSee('Solo se copian las acciones delegables.');
 
         $this->post(route('roles.store'), ['nombre' => 'Informes', 'permisos' => ['historial.exportar']])
             ->assertSessionHasErrors('permisos');
@@ -69,10 +72,8 @@ class PermisosRolesTest extends TestCase
         $this->post(route('usuarios.store'), $datos + ['usuario' => 'informes'])
             ->assertSessionHasErrors('empresas');
         $empresa = Empresa::create(['nombre' => 'Fundo Norte']);
-        $this->post(route('usuarios.store'), $datos + [
-            'usuario' => 'informes', 'empresas' => [$empresa->id],
-            'password' => 'clave-de-prueba', 'password_confirmation' => 'clave-de-prueba',
-        ])->assertRedirect();
+        $this->post(route('usuarios.store'), $datos + ['usuario' => 'informes', 'empresas' => [$empresa->id]])
+            ->assertOk()->assertSee('Clave temporal');
         $cuenta = Usuario::findOrFail('informes');
         $this->assertTrue($cuenta->can('historial.exportar'));
         $this->assertFalse($cuenta->can('historial.corregir'));

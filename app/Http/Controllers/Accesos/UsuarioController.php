@@ -6,10 +6,12 @@ use App\Http\Controllers\Controller;
 use App\Models\Empresa;
 use App\Models\Rol;
 use App\Models\Usuario;
+use App\Support\AccesoCuenta;
 use App\Support\Actividad;
 use App\Support\AdministracionAccesos;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
@@ -41,19 +43,20 @@ class UsuarioController extends Controller
         return $this->formulario(Usuario::findOrFail($request->string('usuario')->value()));
     }
 
-    public function store(Request $request): RedirectResponse
+    public function store(Request $request): Response
     {
-        AdministracionAccesos::transaccion($request->user(), function () use ($request): void {
+        [$cuenta, $clave] = AdministracionAccesos::transaccion($request->user(), function () use ($request): array {
             $datos = $this->validar($request);
             $rol = Rol::findOrFail($datos['rol_id']);
-            $cuenta = new Usuario([
-                'usuario' => $datos['usuario'], 'nombre' => $datos['nombre'], 'password' => $datos['password'],
-            ]);
+            $cuenta = new Usuario(['usuario' => $datos['usuario'], 'nombre' => $datos['nombre']]);
+            $clave = AccesoCuenta::emitirTemporal($cuenta);
             $this->guardar($cuenta, $rol, $datos);
             Actividad::registrar('usuario.crear', $cuenta, $this->acceso($cuenta));
+
+            return [$cuenta, $clave];
         });
 
-        return redirect()->route('usuarios.index')->with('estado', 'Cuenta creada.');
+        return $this->mostrarTemporal($cuenta, $clave);
     }
 
     public function update(Request $request): RedirectResponse
@@ -92,7 +95,10 @@ class UsuarioController extends Controller
                     throw ValidationException::withMessages(['cuenta' => 'Tu cuenta solo la puede desactivar otra cuenta de Administración.']);
                 }
                 $this->protegerUltimaAdministracion($cuenta, $admin);
-                $cuenta->remember_token = null;
+                if ($cuenta->requiere_cambio_clave) {
+                    $cuenta->clave_temporal_usada_at = now();
+                }
+                AccesoCuenta::revocar($cuenta);
             }
 
             $cuenta->activo = $activo;
@@ -101,6 +107,52 @@ class UsuarioController extends Controller
         });
 
         return back()->with('estado', $activo ? 'Cuenta reactivada.' : 'Cuenta desactivada.');
+    }
+
+    public function restablecer(Request $request): Response
+    {
+        $datos = $request->validate(['usuario' => ['required', 'string', 'max:50']]);
+        [$cuenta, $clave] = AdministracionAccesos::transaccion($request->user(), function () use ($request, $datos): array {
+            $cuenta = Usuario::whereKey($datos['usuario'])->lockForUpdate()->firstOrFail();
+            if ($cuenta->is($request->user()) || ! $cuenta->activo) {
+                throw ValidationException::withMessages(['cuenta' => 'Usa Mi cuenta para cambiar tu contraseña. Para restablecer otra cuenta, debe estar activa.']);
+            }
+            $clave = AccesoCuenta::emitirTemporal($cuenta);
+            $cuenta->save();
+            Actividad::registrar('usuario.restablecer', $cuenta);
+
+            return [$cuenta, $clave];
+        });
+
+        return $this->mostrarTemporal($cuenta, $clave);
+    }
+
+    public function cerrarSesiones(Request $request): RedirectResponse
+    {
+        $datos = $request->validate(['usuario' => ['required', 'string', 'max:50']]);
+        $cuenta = AdministracionAccesos::transaccion($request->user(), function () use ($datos): Usuario {
+            $cuenta = Usuario::whereKey($datos['usuario'])->lockForUpdate()->firstOrFail();
+            AccesoCuenta::revocar($cuenta);
+            $cuenta->save();
+            Actividad::registrar('usuario.cerrar_sesiones', $cuenta);
+
+            return $cuenta;
+        });
+
+        if ($cuenta->is($request->user())) {
+            AccesoCuenta::cerrar($request);
+
+            return redirect()->route('login')->with('estado', 'Se cerraron las sesiones de tu cuenta.');
+        }
+
+        return back()->with('estado', 'Sesiones cerradas.');
+    }
+
+    private function mostrarTemporal(Usuario $cuenta, #[\SensitiveParameter] string $clave): Response
+    {
+        return response()->view('accesos.clave-temporal', compact('cuenta', 'clave'))
+            ->header('Cache-Control', 'no-store')
+            ->header('Referrer-Policy', 'no-referrer');
     }
 
     private function formulario(Usuario $cuenta): View
@@ -122,7 +174,6 @@ class UsuarioController extends Controller
             'alcance' => ['required', Rule::in(['todas', 'seleccionadas'])],
             'empresas' => ['nullable', 'array', 'required_if:alcance,seleccionadas'],
             'empresas.*' => ['integer', 'distinct', Rule::exists('empresas', 'id')],
-            'password' => $editando ? ['prohibited'] : AdministracionAccesos::claveNueva(),
         ], AdministracionAccesos::mensajes() + [
             'rol_id.exists' => 'Selecciona un rol disponible.',
             'empresas.required_if' => 'Selecciona al menos una empresa.',

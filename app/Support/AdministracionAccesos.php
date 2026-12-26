@@ -22,7 +22,11 @@ class AdministracionAccesos
 
     public static function claveNueva(): array
     {
-        return ['required', 'string', 'min:8', 'max:72', 'confirmed'];
+        return ['bail', 'required', 'string', 'min:8', 'confirmed', function ($atributo, $clave, $fallar): void {
+            if (strlen($clave) > 72 || str_contains($clave, "\0")) {
+                $fallar('Usa una contraseña de hasta 72 bytes, sin caracteres nulos.');
+            }
+        }];
     }
 
     public static function mensajes(): array
@@ -33,7 +37,6 @@ class AdministracionAccesos
             'nombre.max' => 'El nombre admite hasta 100 caracteres.',
             'password.required' => 'Escribe una contraseña.',
             'password.min' => 'La contraseña debe tener al menos 8 caracteres.',
-            'password.max' => 'La contraseña supera el máximo admitido.',
             'password.confirmed' => 'Las contraseñas no coinciden.',
         ];
     }
@@ -44,7 +47,11 @@ class AdministracionAccesos
             // La fila protegida es el bloqueo común para cambios de cuentas y roles.
             $admin = Rol::where('clave', Rol::ADMIN)->lockForUpdate()->firstOrFail();
             $actorActual = Usuario::whereKey($actor->usuario)->lockForUpdate()->firstOrFail();
-            abort_unless($actorActual->activo && $actorActual->rol_id === $admin->id, 403);
+            abort_unless(
+                $actorActual->activo && $actorActual->rol_id === $admin->id
+                && ! $actorActual->requiere_cambio_clave && $actorActual->version_sesion === $actor->version_sesion,
+                403,
+            );
 
             return $operacion($admin);
         }, attempts: 3);

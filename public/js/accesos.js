@@ -4,6 +4,20 @@ document.querySelectorAll('form[data-confirmar]').forEach((formulario) => {
     });
 });
 
+const copiarClave = document.querySelector('[data-copiar-clave]');
+if (copiarClave && navigator.clipboard) {
+    copiarClave.hidden = false;
+    copiarClave.addEventListener('click', async () => {
+        const aviso = document.querySelector('[data-notificar-copia]');
+        try {
+            await navigator.clipboard.writeText(document.querySelector('#accesos-clave').textContent);
+            aviso.textContent = 'Clave copiada.';
+        } catch {
+            aviso.textContent = 'Selecciona la clave temporal para copiarla.';
+        }
+    });
+}
+
 const formUsuario = document.querySelector('#accesos-usuario');
 if (formUsuario) {
     const selectorRol = formUsuario.elements.rol_id;

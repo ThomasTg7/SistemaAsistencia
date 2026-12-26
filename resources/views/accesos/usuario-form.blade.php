@@ -49,11 +49,29 @@
             </fieldset>
 
             @unless($cuenta->exists)
-                <label>Contraseña inicial <input type="password" name="password" minlength="8" required autocomplete="new-password"></label>
-                <label>Repite la contraseña inicial <input type="password" name="password_confirmation" required autocomplete="new-password"></label>
+                <p>Al crear la cuenta, verás una clave temporal para entregarla directamente a la persona.</p>
             @endunless
             <button class="b">{{ $cuenta->exists ? 'Guardar cambios' : 'Crear cuenta' }}</button>
         </form>
+        @if($cuenta->exists && $cuenta->activo)
+            <section>
+                <h2>Acceso y dispositivos</h2>
+                <div class="accesos-acciones">
+                    @unless($cuenta->is(auth()->user()))
+                        <form method="POST" action="{{ route('usuarios.restablecer') }}" data-confirmar="¿Restablecer el acceso y cerrar todas las sesiones de esta cuenta?">
+                            @csrf
+                            <input type="hidden" name="usuario" value="{{ $cuenta->usuario }}">
+                            <button class="b claro">Generar clave temporal</button>
+                        </form>
+                    @endunless
+                    <form method="POST" action="{{ route('usuarios.cerrar-sesiones') }}" data-confirmar="¿Cerrar todas las sesiones de esta cuenta?">
+                        @csrf
+                        <input type="hidden" name="usuario" value="{{ $cuenta->usuario }}">
+                        <button class="b claro">Cerrar sesiones</button>
+                    </form>
+                </div>
+            </section>
+        @endif
     </div>
 @endsection
 

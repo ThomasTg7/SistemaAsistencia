@@ -19,4 +19,5 @@
 .accesos-estado { background: #e8f5e9; color: #125a24; padding: .65rem .85rem; border-radius: .4rem; }
 .accesos-errores { margin: .5rem 0; padding-inline-start: 1.5rem; }
 .accesos-paginacion { margin-block: 1rem; }
+.accesos-clave { overflow-wrap: anywhere; user-select: all; }
 [data-confirmacion-admin][hidden], [data-empresas][hidden] { display: none; }
