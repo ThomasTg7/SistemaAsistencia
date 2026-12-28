@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Asistencia\TurnoVigente;
+use App\Personas\BajaOperativa;
 use App\Personas\ConsultaPersonas;
 use App\Personas\LotePersonas;
 use App\Support\Actividad;
@@ -70,6 +71,9 @@ class LotePersonasController extends Controller
         return response()->json([
             'confirmacion' => $confirmacion,
             'cantidad' => $personas->count(),
+            'personas_sin_salida' => $accion === 'baja'
+                ? BajaOperativa::jornadasAbiertas()->whereIn('trabajador_id', $ids)->distinct()->count('trabajador_id')
+                : 0,
             'accion' => LotePersonas::ACCIONES[$accion][0],
             'cambios_futuros' => $plan['cambios_futuros'],
             'conflictos' => $plan['conflictos'],

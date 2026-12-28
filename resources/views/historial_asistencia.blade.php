@@ -47,7 +47,7 @@
         'rut' => $valor('rut') !== '' ? 'Búsqueda · «'.$valor('rut').'»' : null,
         'empresa_id' => $empresaElegida ? 'Empresa · '.$empresaElegida->nombre : null,
         'turno_id' => $turnoElegido ? 'Turno · '.$turnoElegido->nombre : null,
-        'estado' => $valor('estado') === 'por_resolver' ? 'Por resolver' : ($valor('estado') ? \App\Asistencia\EstadoJornada::from($valor('estado'))->etiqueta() : null),
+        'estado' => $valor('estado') === 'por_resolver' ? 'Con avisos' : ($valor('estado') ? \App\Asistencia\EstadoJornada::from($valor('estado'))->etiqueta() : null),
         'sin_salida' => $valor('sin_salida') ? 'Sin salida' : null,
         'fechas' => $etiquetaFechas,
         'todos' => isset($consulta['todos']) && $valor('rut') === '' && $valor('estado') === '' ? 'Todos los días' : null,
@@ -99,7 +99,7 @@
             <div class="dias">
                 @foreach($dias as $d)
                     <a href="{{ $irA($d['dia']) }}" @if($dia === $d['fecha']) aria-current="date" @endif
-                        aria-label="{{ $d['dia']->isoFormat('dddd D [de] MMMM') }}{{ $d['pendiente'] ? ', con jornadas por resolver' : '' }}">
+                        aria-label="{{ $d['dia']->isoFormat('dddd D [de] MMMM') }}{{ $d['pendiente'] ? ', con avisos de asistencia' : '' }}">
                         {{ $d['fecha'] === $ahora->toDateString() ? 'Hoy' : ucfirst(rtrim($d['dia']->isoFormat('ddd'), '.')) }}<span class="num">{{ $d['dia']->day }}</span>@if($d['pendiente'])<span class="punto"></span>@endif</a>
                 @endforeach
             </div>
@@ -110,11 +110,11 @@
     <div class="resumen">
         <h2>{{ $titulo }}</h2>
         <p>{{ $totales['jornadas'] === 1 ? '1 jornada' : $totales['jornadas'].' jornadas' }}@if($totales['horas_extra'] > 0), {{ $totales['horas_extra'] === 1 ? '1 hora extra' : $totales['horas_extra'].' horas extra' }}@endif
-            @if($totales['por_resolver'] > 0 && $valor('estado') !== 'por_resolver')<a class="alerta" href="{{ $con(['estado' => 'por_resolver'] + ($fechaElegida ? [] : ['desde' => $valor('desde'), 'hasta' => $valor('hasta')])) }}">{{ $totales['por_resolver'] }} por resolver</a>@endif</p>
+            @if($totales['por_resolver'] > 0 && $valor('estado') !== 'por_resolver')<a class="alerta" href="{{ $con(['estado' => 'por_resolver'] + ($fechaElegida ? [] : ['desde' => $valor('desde'), 'hasta' => $valor('hasta')])) }}">{{ $totales['por_resolver'] }} con avisos</a>@endif</p>
     </div>
 
     @if($jornadas->isEmpty())
-        <p class="vacio">{{ $activos ? 'No hay jornadas con estos filtros.' : 'No hay jornadas.' }}</p>
+        <p class="vacio"><x-icono nombre="historial"/>{{ $activos ? 'No hay jornadas con estos filtros.' : 'No hay jornadas.' }}</p>
     @else
         <div class="jornadas">
             @foreach($jornadas as $jornada)
@@ -124,7 +124,7 @@
                     $final = $jornada->horas_extra > 0 ? $jornada->extra_at : $jornada->salida_at;
                     $nota = match (true) {
                         $estado->value === 'por_revisar' => 'Extra por revisar',
-                        $estado->value === 'incompleta' => 'Falta la salida',
+                        $estado->value === 'incompleta' => 'Sin salida registrada',
                         $estado->value === 'en_curso' => 'Trabajando ahora',
                         $jornada->horas_extra > 0 => $jornada->horas_extra === 1 ? '1 hora extra' : $jornada->horas_extra.' horas extra',
                         default => '',
@@ -195,7 +195,7 @@
             <label>Estado
                 <select name="estado">
                     <option value="">Todos</option>
-                    <option value="por_resolver" @selected($valor('estado') === 'por_resolver')>Por resolver</option>
+                    <option value="por_resolver" @selected($valor('estado') === 'por_resolver')>Con avisos</option>
                     @foreach($estados as $estado)<option value="{{ $estado->value }}" @selected($valor('estado') === $estado->value)>{{ $estado->etiqueta() }}</option>@endforeach
                 </select>
             </label>

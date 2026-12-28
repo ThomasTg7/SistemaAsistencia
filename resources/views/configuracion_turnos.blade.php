@@ -8,6 +8,7 @@
     $numero = fn ($momento) => $momento === null ? null : \App\Asistencia\EjeTurnos::hora($fecha, $momento);
 @endphp
 
+@section('clase', 'pagina-horarios')
 @section('contenido')
     <div class="tope">
         <h1>Turnos</h1>

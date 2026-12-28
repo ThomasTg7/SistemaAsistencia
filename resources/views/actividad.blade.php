@@ -1,5 +1,6 @@
 @extends('layouts.app')
 @section('titulo', 'Actividad')
+@section('clase', 'pagina-registro')
 @section('contenido')
 <div class="tope"><h1>Registro de actividad</h1></div>
 <section class="bitacora campos">

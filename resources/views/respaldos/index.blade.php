@@ -2,9 +2,10 @@
 @section('titulo', 'Respaldos')
 
 @push('estilos')
-    <link rel="stylesheet" href="{{ asset('css/respaldos.css') }}">
+    <link rel="stylesheet" href="{{ asset('css/respaldos.css') }}?v={{ filemtime(base_path('public/css/respaldos.css')) }}">
 @endpush
 
+@section('clase', 'pagina-respaldos')
 @section('contenido')
     @php
         $fecha = static fn ($valor) => $valor?->timezone('America/Santiago')->format('d/m/Y H:i') ?? '—';

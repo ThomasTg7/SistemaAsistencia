@@ -24,6 +24,11 @@ final class BajaOperativa
             ], 409);
         }
 
+        return self::comprobarCambios($cambios, $confirmados);
+    }
+
+    public static function comprobarCambios(int $cambios, int $confirmados): ?JsonResponse
+    {
         if ($cambios !== $confirmados) {
             return response()->json([
                 'message' => 'Revisa y confirma los cambios de turno futuros antes de continuar.',

@@ -6,7 +6,7 @@
 .accesos-form, .accesos-cuadricula { display: grid; gap: 1rem; }
 .accesos-cuadricula { align-items: start; }
 .accesos-panel {
-    min-width: 0; padding: 1rem; border: 1px solid var(--linea); border-radius: 1rem;
+    min-width: 0; padding: 1rem; border: 1px solid var(--linea); border-radius: var(--radio);
     background: #fff; overflow-wrap: anywhere;
 }
 .accesos-panel h2, .accesos-form legend { color: var(--hondo); font-size: 1.3rem; }
@@ -96,28 +96,28 @@
     background: var(--brote); color: var(--hondo); font: inherit; font-weight: 600; cursor: pointer;
 }
 
-@media (max-width: 899px) {
+@media (max-width: 1099px) {
     .accesos-tabla, .accesos-tabla tbody { display: grid; gap: .75rem; }
     .accesos-tabla thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-    .accesos-tabla tbody tr { display: grid; gap: .5rem; padding: 1rem; border: 1px solid var(--linea); border-radius: 1rem; background: #fff; }
+    .accesos-tabla tbody tr { display: grid; gap: .5rem; padding: 1rem; border: 1px solid var(--linea); border-radius: var(--radio); background: #fff; }
     .accesos-tabla .accesos-identidad { padding-bottom: .65rem; margin-bottom: .15rem; border-bottom: 1px solid var(--linea); }
     .accesos-tabla td:not(.accesos-celda-acciones) { display: grid; grid-template-columns: minmax(0, 6.75rem) minmax(0, 1fr); gap: .5rem; align-items: start; }
     .accesos-etiqueta-movil { color: var(--gris); font-size: .9rem; }
     .accesos-celda-acciones { display: block; padding-top: .4rem; }
 }
 
-@media (min-width: 900px) {
+@media (min-width: 1100px) {
     .accesos-cuadricula { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .accesos-cuadricula > :only-child { grid-column: 1 / -1; }
     .accesos-panel { padding: 1.25rem; }
     .accesos-filtros label:first-child { flex: 0 1 28rem; }
     .accesos-filtros label:nth-child(2) { flex: 0 1 10rem; }
-    .accesos-tabla { border: 1px solid var(--linea); border-radius: 1rem; border-spacing: 0; background: #fff; }
+    .accesos-tabla { border: 1px solid var(--linea); border-radius: var(--radio); border-spacing: 0; background: #fff; }
     .accesos-tabla th, .accesos-tabla td { padding: .75rem; border-bottom: 1px solid var(--linea); vertical-align: middle; }
     .accesos-tabla thead { background: var(--brote); color: var(--hondo); }
-    .accesos-tabla thead th:first-child { width: 20%; border-top-left-radius: 1rem; }
+    .accesos-tabla thead th:first-child { width: 20%; border-top-left-radius: var(--radio); }
     .accesos-tabla thead th:nth-child(3) { width: 22%; }
-    .accesos-tabla thead th:last-child { width: 14rem; border-top-right-radius: 1rem; }
+    .accesos-tabla thead th:last-child { width: 14rem; border-top-right-radius: var(--radio); }
     .accesos-tabla tbody tr:last-child > * { border-bottom: 0; }
     .accesos-tabla tbody tr:hover { background: var(--fondo); }
     .accesos-etiqueta-movil { display: none; }

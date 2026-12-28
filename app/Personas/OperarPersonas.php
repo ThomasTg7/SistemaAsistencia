@@ -46,7 +46,10 @@ final class OperarPersonas
             Empresa::whereKey($persona->empresa_id)->sharedLock()->firstOrFail();
             $hoy = TurnoVigente::hoy();
             $cambios = self::cambiosProgramados($persona)->count();
-            self::comprobarJornadasYCambios($persona, $cambios, $confirmarCambios);
+            $bloqueo = BajaOperativa::comprobarCambios($cambios, $confirmarCambios);
+            if ($bloqueo !== null) {
+                throw new HttpResponseException($bloqueo);
+            }
 
             $periodo = $persona->periodosActividad()->whereNull('fecha_retiro')->sole();
             $retiro = max($hoy, $periodo->fecha_ingreso->toDateString());

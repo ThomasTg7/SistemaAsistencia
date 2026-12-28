@@ -2,7 +2,7 @@
 <html lang="es">
 <head>@include('layouts.cabeza', ['titulo' => 'Recuperar acceso'])</head>
 <body class="entrar">
-    <div class="sello"><img src="{{ $ajustes->urlLogo() }}" alt="{{ $ajustes->nombre }}"></div>
+    <div class="sello"><img src="{{ $ajustes->urlLogo() }}" alt="{{ $ajustes->nombre }}"><p>Control de asistencia</p></div>
     <form method="POST" action="{{ route('password.email') }}">
         @csrf
         <h1>Recuperar acceso</h1>

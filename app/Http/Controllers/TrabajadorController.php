@@ -61,7 +61,7 @@ class TrabajadorController extends Controller
         $puedeBaja = $usuario->can('personas.estado') && $trabajador->activo;
         $cambios = OperarPersonas::cambiosProgramados($trabajador);
         $abiertas = $puedeBaja && BajaOperativa::jornadasAbiertas()
-            ->withoutGlobalScope('empresa')->where('trabajador_id', $trabajador->id)->exists();
+            ->where('trabajador_id', $trabajador->id)->exists();
         $ahora = CarbonImmutable::now(VentanaTurno::ZONA);
 
         return response()->view('personas.ficha', [
@@ -82,7 +82,7 @@ class TrabajadorController extends Controller
                 ? Empresa::whereKeyNot($trabajador->empresa_id)->where('is_active', true)
                     ->with(['turnos' => fn ($q) => $q->where('activo', true)->orderBy('hora_entrada')])->orderBy('nombre')->get()
                 : collect(),
-            'bajaBloqueada' => $abiertas,
+            'hayJornadasSinSalida' => $abiertas,
             'urlResolver' => $abiertas && $usuario->can('historial.ver') ? BajaOperativa::urlResolver(['rut' => $trabajador->rut]) : null,
         ], 200, ['Cache-Control' => 'private, no-store']);
     }

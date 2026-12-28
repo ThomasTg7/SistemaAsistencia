@@ -2,15 +2,19 @@
 @section('titulo', 'Mi cuenta')
 @include('accesos.estilos')
 
+@section('clase', 'pagina-perfil')
 @section('contenido')
     <div class="tope"><h1>Mi cuenta</h1></div>
     <div class="hoja-simple accesos-hoja">
         @include('accesos.mensajes')
-        <dl class="datos">
-            <dt>Nombre</dt><dd>{{ auth()->user()->nombre }}</dd>
-            <dt>Usuario</dt><dd>{{ auth()->user()->usuario }}</dd>
-            <dt>Rol</dt><dd>{{ auth()->user()->rol->nombre }}</dd>
-        </dl>
+        <section class="identidad">
+            <h2><x-icono nombre="cuenta"/>Datos de la cuenta</h2>
+            <dl class="datos">
+                <dt>Nombre</dt><dd>{{ auth()->user()->nombre }}</dd>
+                <dt>Usuario</dt><dd>{{ auth()->user()->usuario }}</dd>
+                <dt>Rol</dt><dd>{{ auth()->user()->rol->nombre }}</dd>
+            </dl>
+        </section>
 
         @if(auth()->user()->requiere_cambio_clave)
             <p class="accesos-estado">Cambia tu clave temporal para empezar a usar la aplicación.</p>

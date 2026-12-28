@@ -46,6 +46,26 @@ class LotesPersonasTest extends TestCase
         $this->assertSame(2, $ana->periodosActividad()->count());
     }
 
+    public function test_el_lote_avisa_sin_exigir_salida_y_se_puede_confirmar_si_alguien_marca_ingreso(): void
+    {
+        $turno = $this->crearTurnoDia($this->crearEmpresa());
+        $ana = $this->crearTrabajador($turno);
+        $luis = $this->crearTrabajador($turno, '11111111-1');
+        $this->actingAs($this->crearUsuario());
+        $this->travelTo($this->hora('2026-12-22 10:00'));
+        $marcador = app(RegistrarMarca::class);
+        $marcador->registrar($ana->rut, TipoMarca::Ingreso, $this->hora('2026-12-22 07:00'), OrigenMarca::Qr);
+        $datos = ['accion' => 'baja', 'seleccion' => 'marcados', 'ids' => [$ana->id, $luis->id]];
+        $confirmacion = $this->postJson(route('trabajadores.lotes.vista'), $datos)->assertOk()
+            ->assertJsonPath('personas_sin_salida', 1)->assertJsonPath('conflictos', [])->json('confirmacion');
+        $marcador->registrar($luis->rut, TipoMarca::Ingreso, $this->hora('2026-12-22 07:10'), OrigenMarca::Qr);
+        $this->postJson(route('trabajadores.lotes.confirmar'), compact('confirmacion'))->assertOk();
+        foreach ([$ana, $luis] as $persona) {
+            $this->assertFalse($persona->fresh()->activo);
+            $this->assertNull($persona->jornadas()->sole()->salida_at);
+        }
+    }
+
     public function test_un_conflicto_nuevo_impide_aplicar_cualquier_fila_del_lote(): void
     {
         $empresa = $this->crearEmpresa();
@@ -57,10 +77,10 @@ class LotesPersonasTest extends TestCase
 
         $datos = ['accion' => 'baja', 'seleccion' => 'marcados', 'ids' => [$ana->id, $luis->id]];
         $confirmacion = $this->postJson(route('trabajadores.lotes.vista'), $datos)->assertOk()->json('confirmacion');
-        app(RegistrarMarca::class)->registrar($luis->rut, TipoMarca::Ingreso, $this->hora('2026-12-21 17:00'), OrigenMarca::Qr);
+        $this->postJson("/trabajadores/{$luis->id}/baja")->assertOk();
         $this->postJson(route('trabajadores.lotes.confirmar'), compact('confirmacion'))->assertConflict();
         $this->assertTrue($ana->fresh()->activo);
-        $this->assertTrue($luis->fresh()->activo);
+        $this->assertFalse($luis->fresh()->activo);
         $this->postJson(route('trabajadores.lotes.vista'), $datos)->assertOk()->assertJsonPath('confirmacion', null)
             ->assertJsonPath('conflictos.0.id', $luis->id);
     }

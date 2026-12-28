@@ -68,8 +68,17 @@ class TrabajadorTurnoTest extends TestCase
 
     public function test_rechaza_rut_con_formato_invalido(): void
     {
+        $this->postJson('/trabajadores', $this->datos(['rut' => '123456780']))->assertUnprocessable()
+            ->assertJsonValidationErrors('rut');
         $this->postJson('/trabajadores', $this->datos(['rut' => '../x']))->assertUnprocessable()
             ->assertJsonPath('errors.rut.0', 'Escribe el RUT como 12345678-5.');
+    }
+
+    public function test_el_rut_sin_separadores_no_se_duplica_con_otro_formato(): void
+    {
+        $this->postJson('/trabajadores', $this->datos(['rut' => '123456785']))->assertCreated();
+        $this->postJson('/trabajadores', $this->datos())->assertUnprocessable()->assertJsonValidationErrors('rut');
+        $this->assertSame('12345678-5', Trabajador::sole()->rut);
     }
 
     public function test_rechaza_turno_de_otra_empresa_o_desactivado(): void

@@ -94,7 +94,7 @@
     <dialog id="dialogo-manual">
         <h2>Registro manual</h2>
         <form id="form-manual" class="campos">
-            <label>RUT <input name="rut" required maxlength="20" autocomplete="off" placeholder="12345678-5"></label>
+            <label>RUT <input name="rut" required maxlength="20" autocomplete="off" placeholder="12.345.678-5"><small>Incluye el dígito verificador. Los puntos y el guion son opcionales.</small></label>
             <label>Marca
                 <select name="tipo"><option value="ingreso">Ingreso</option><option value="salida">Salida</option><option value="horas_extras">Extra</option></select>
             </label>

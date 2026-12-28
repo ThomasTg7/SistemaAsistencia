@@ -2,7 +2,7 @@
 <html lang="es">
 <head>@include('layouts.cabeza', ['titulo' => 'Entrar'])</head>
 <body class="entrar">
-    <div class="sello"><img src="{{ $ajustes->urlLogo() }}" alt="{{ $ajustes->nombre }}"></div>
+    <div class="sello"><img src="{{ $ajustes->urlLogo() }}" alt="{{ $ajustes->nombre }}"><p>Control de asistencia</p></div>
     <form method="POST" action="{{ route('login') }}">
         @csrf
         <h1>Entrar</h1>

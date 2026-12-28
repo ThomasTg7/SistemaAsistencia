@@ -83,15 +83,21 @@ class InicioTest extends TestCase
 
         $this->assertSame(['falta', 'Por llegar'], $tablero->personas()[$this->luis->id]);
         $this->assertSame(0, $tablero->adentro());
+        $this->get('/inicio')->assertOk()
+            ->assertSee('<dt>Sin ingreso</dt><dd>0', false)
+            ->assertSee('por llegar');
     }
 
     public function test_la_pantalla_lista_lo_pendiente(): void
     {
         $this->alas('2026-12-22 21:00');
-        $this->get('/inicio')->assertOk()->assertSee('1 persona trabajando ahora')->assertSee('Nada por resolver');
+        $this->get('/inicio')->assertOk()->assertSee('1 persona trabajando ahora')->assertSee('No hay avisos de asistencia')
+            ->assertSee('<dt>Trabajando ahora</dt><dd>1', false)
+            ->assertSee('<dt>Sin ingreso</dt><dd>1', false)
+            ->assertSee('<dt>Turnos abiertos</dt><dd>1', false);
 
         $this->alas('2026-12-23 12:00');
-        $this->get('/inicio')->assertOk()->assertSee('Nadie trabajando ahora')->assertSee('Falta la salida')->assertSee('Ana María');
+        $this->get('/inicio')->assertOk()->assertSee('Nadie trabajando ahora')->assertSee('Sin salida registrada')->assertSee('Ana María');
     }
 
     public function test_menu_segun_rol(): void

@@ -106,6 +106,17 @@ class ImportarPersonasTest extends TestCase
         $this->assertEqualsCanonicalizing(array_slice($ids, 50), $faltantes['trabajadores']->modelKeys());
     }
 
+    public function test_excel_admite_rut_numerico_y_k_minuscula(): void
+    {
+        $filas = [
+            self::ENCABEZADOS,
+            ['Prize', 'Día', 'Luis', 'Rojas', 123456785, '01/12/2026'],
+            ['Prize', 'Día', 'Ana', 'Soto', '12345670k', '01/12/2026'],
+        ];
+        $this->subir($this->archivo($filas), confirmar: true)->assertCreated();
+        $this->assertEqualsCanonicalizing(['12345678-5', '12345670-K'], Trabajador::pluck('rut')->all());
+    }
+
     public function test_primero_revisa_y_solo_guarda_al_confirmar(): void
     {
         $this->crearTrabajador($this->dia, '22222222-2');

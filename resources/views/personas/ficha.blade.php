@@ -123,16 +123,20 @@
                 <form class="campos" data-estado-persona="{{ route($persona->activo ? 'trabajadores.baja' : 'trabajadores.reactivar', $persona) }}">
                     @if($persona->activo)
                         <p>La persona quedará fuera del marcaje y de los faltantes. Conservará sus jornadas, su RUT y su credencial.</p>
+                        @if($hayJornadasSinSalida)
+                            <p class="suave">Hay jornadas sin salida registrada. Puedes confirmar la baja sin modificarlas.
+                                @if($urlResolver)<a href="{{ $urlResolver }}">Ver jornadas</a>@endif
+                            </p>
+                        @endif
                         @if($cambiosFuturos > 0)
                             <label class="casilla"><input type="checkbox" name="confirmar_cambios" value="{{ $cambiosFuturos }}" required> Confirmo la baja con {{ $cambiosFuturos }} cambios de turno programados. Se conservarán para sus fechas si la persona vuelve a estar activa.</label>
                         @endif
                     @else
                         <p>La persona recuperará el acceso al marcaje con su mismo RUT y comenzará un nuevo período de actividad.</p>
-                        <label>Fecha de reingreso <input type="date" name="fecha_ingreso" required value="{{ max(AppAsistenciaTurnoVigente::hoy(), $persona->periodosActividad->last()->fecha_retiro->toDateString()) }}" min="{{ $persona->periodosActividad->last()->fecha_retiro->toDateString() }}"></label>
+                        <label>Fecha de reingreso <input type="date" name="fecha_ingreso" required value="{{ max(\App\Asistencia\TurnoVigente::hoy(), $persona->periodosActividad->last()->fecha_retiro->toDateString()) }}" min="{{ $persona->periodosActividad->last()->fecha_retiro->toDateString() }}"></label>
                     @endif
-                    <p class="error" role="alert">@if($bajaBloqueada)Hay jornadas sin salida. Resuélvelas antes de continuar.@endif</p>
-                    <a data-resolver href="{{ $urlResolver ?? '#' }}" @if($urlResolver === null) hidden @endif>Resolver jornadas sin salida</a>
-                    <button type="submit" class="b {{ $persona->activo ? 'peligro' : '' }}" @disabled($bajaBloqueada)>{{ $persona->activo ? 'Confirmar baja' : 'Confirmar reactivación' }}</button>
+                    <p class="error" role="alert"></p>
+                    <button type="submit" class="b {{ $persona->activo ? 'peligro' : '' }}">{{ $persona->activo ? 'Confirmar baja' : 'Confirmar reactivación' }}</button>
                 </form>
             </details>
         @endcan

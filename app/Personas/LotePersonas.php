@@ -107,7 +107,7 @@ final class LotePersonas
             if ($mismaEmpresa) {
                 return ['La persona ya pertenece a la empresa de destino.', []];
             }
-            if (BajaOperativa::jornadasAbiertas()->withoutGlobalScope('empresa')->where('trabajador_id', $persona->id)->exists()) {
+            if ($accion === 'trasladar' && BajaOperativa::jornadasAbiertas()->withoutGlobalScope('empresa')->where('trabajador_id', $persona->id)->exists()) {
                 $mensaje = 'Hay jornadas sin salida.';
                 $resolver = null;
                 if (Gate::allows('historial.ver')) {

@@ -51,7 +51,22 @@ class BajaPersonaTest extends TestCase
         ])->all());
     }
 
-    public function test_bajas_bloqueadas_con_jornada_nocturna_y_cambios_futuros_confirmados(): void
+    public function test_la_salida_faltante_avisa_sin_impedir_la_baja_ni_inventar_marcas(): void
+    {
+        $persona = $this->crearTrabajador($this->crearTurnoDia($this->crearEmpresa()));
+        $this->actingAs($this->crearUsuario());
+        $this->travelTo($this->hora('2026-12-23 12:00'));
+        $jornada = app(RegistrarMarca::class)->registrar('123456785', TipoMarca::Ingreso, $this->hora('2026-12-22 07:00'), OrigenMarca::Rut)->jornada;
+        $this->get("/trabajadores/{$persona->id}/ficha")->assertOk()->assertSee('Puedes confirmar la baja sin modificarlas');
+        $this->postJson("/trabajadores/{$persona->id}/baja")->assertOk();
+        $this->assertFalse($persona->fresh()->activo);
+        $this->assertNull($jornada->fresh()->salida_at);
+        $this->assertSame(1, $jornada->marcas()->count());
+        $this->get('/inicio')->assertOk()->assertSee('Sin salida registrada');
+        $this->get("/trabajadores/{$persona->id}/ficha")->assertOk()->assertSee('Confirmar reactivación');
+    }
+
+    public function test_solo_la_baja_de_empresa_exige_salida_y_ambas_confirman_cambios_futuros(): void
     {
         $empresa = $this->crearEmpresa();
         $noche = $this->crearTurnoNoche($empresa);
@@ -65,9 +80,8 @@ class BajaPersonaTest extends TestCase
         $baja = "/trabajadores/{$persona->id}/baja";
         $desactivarEmpresa = "/configuracion-turnos/desactivar/{$empresa->id}";
 
-        foreach ([$baja, $desactivarEmpresa] as $url) {
-            $this->postJson($url)->assertConflict()->assertJsonStructure(['url_resolver']);
-        }
+        $this->postJson($baja)->assertConflict()->assertJsonPath('cambios_futuros', 1);
+        $this->postJson($desactivarEmpresa)->assertConflict()->assertJsonStructure(['url_resolver']);
         $this->assertTrue($persona->fresh()->activo);
         $this->assertTrue($empresa->fresh()->is_active);
 

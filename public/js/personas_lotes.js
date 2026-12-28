@@ -108,6 +108,9 @@ formLote.addEventListener('submit', async (evento) => {
     }
     const { accion, cantidad, cambios_futuros: cambios, conflictos, confirmacion } = r.datos;
     resumenLote.append(crear('p', `${accion} · ${cantidad} ${cantidad === 1 ? 'persona' : 'personas'}`));
+    if (r.datos.personas_sin_salida) {
+        resumenLote.append(crear('p', `Personas con jornadas sin salida registrada: ${r.datos.personas_sin_salida}. Puedes confirmar la baja sin modificar esas jornadas.`, 'suave'));
+    }
     if (cambios) {
         const efecto = {
             baja: 'se conservarán',
