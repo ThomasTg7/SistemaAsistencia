@@ -26,9 +26,6 @@
             <form action="{{ route('guia.finalizar') }}" method="POST">@csrf<button class="enlace">Ocultar guía</button></form>
         </section>
     @endif
-    @if($alertaRespaldo)
-        <p class="guia-inicial" role="status">Hay respaldos pendientes de revisión. <a class="enlace" href="{{ route('respaldos.index') }}">Ver estado</a></p>
-    @endif
     @if($tablero)
     <dl class="indicadores" aria-label="Resumen de asistencia">
         <div><dt>Trabajando ahora</dt><dd>{{ $adentro }}<x-icono nombre="personas"/></dd></div>

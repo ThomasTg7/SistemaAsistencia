@@ -17,7 +17,8 @@ class ConfiguracionTest extends TestCase
     {
         Storage::fake('local');
         $this->actingAs($this->crearUsuario());
-        $this->get('/inicio')->assertOk()->assertSee('Preparar la aplicación');
+        $this->get('/inicio')->assertOk()->assertSee('Preparar la aplicación')
+            ->assertDontSee('Hay respaldos pendientes de revisión');
         $this->get('/mas')->assertOk()->assertSee('Usuarios y roles');
         $this->get('/configuracion')->assertOk()->assertSee('12 horas');
         $this->get('/ayuda')->assertOk()->assertSee('Primera configuración');

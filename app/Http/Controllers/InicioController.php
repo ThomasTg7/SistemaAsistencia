@@ -6,7 +6,6 @@ use App\Asistencia\EjeTurnos;
 use App\Asistencia\TableroTurnos;
 use App\Asistencia\VentanaTurno;
 use App\Models\Jornada;
-use App\Respaldos\GestionRespaldos;
 use Carbon\CarbonImmutable;
 use Illuminate\View\View;
 
@@ -14,7 +13,7 @@ class InicioController extends Controller
 {
     private const PENDIENTES_VISIBLES = 6;
 
-    public function index(GestionRespaldos $respaldos): View
+    public function index(): View
     {
         $ahora = CarbonImmutable::now(VentanaTurno::ZONA);
         $tablero = auth()->user()->can('asistencia.faltantes') ? new TableroTurnos($ahora) : null;
@@ -22,7 +21,6 @@ class InicioController extends Controller
             ? Jornada::with('trabajador')->porResolver($ahora)->orderByDesc('fecha')->orderByDesc('id') : null;
 
         return view('inicio', [
-            'alertaRespaldo' => auth()->user()->can('administrar') && $respaldos->estado()['alertas'] !== [],
             'ahora' => $ahora,
             'tablero' => $tablero,
             'eje' => EjeTurnos::para(($tablero?->turnos ?? collect())->flatMap(fn (object $f) => [
