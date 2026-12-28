@@ -15,7 +15,6 @@ class ScheduledReportConfig extends Model
 
     protected $casts = [
         'activo' => 'boolean',
-        'clave_zip' => 'encrypted',
         'en_proceso' => 'array',
         'ultimo_envio' => FechaHoraChile::class,
         'reintentar_at' => FechaHoraChile::class,

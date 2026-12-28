@@ -58,8 +58,16 @@
 <div class="historial">
     <div class="tope">
         <h1>Historial</h1>
-        @if($exportar)<button type="button" class="b" data-abrir="dialogo-excel" aria-label="Descargar Excel"><span class="solo-pc">Descargar</span>Excel</button>@endif
+        @if($exportar)
+            <div style="display:flex;flex-wrap:wrap;gap:8px">
+                @can('administrar')
+                    <button type="button" class="b claro" data-abrir="dialogo-correo" aria-haspopup="dialog" aria-label="Enviar Excel por correo">Enviar<span class="solo-pc"> Excel</span> por correo</button>
+                @endcan
+                <button type="button" class="b" data-abrir="dialogo-excel" aria-label="Descargar Excel"><span class="solo-pc">Descargar</span>Excel</button>
+            </div>
+        @endif
     </div>
+    @if(session('estado'))<p class="guia-inicial" role="status">{{ session('estado') }}</p>@endif
     @if($errors->any())<p class="vacio error" role="alert">{{ implode(' ', $errors->all()) }}</p>@endif
 
     <form method="GET" action="{{ route('historial.index') }}" class="buscar">
@@ -235,6 +243,31 @@
     </dialog>
 
     @if($exportar)
+        @can('administrar')
+            <dialog id="dialogo-correo" aria-labelledby="titulo-correo">
+                <h2 id="titulo-correo">{{ $totales['jornadas'] ? 'Enviar Excel por correo' : 'Enviar correo de prueba' }}</h2>
+                <form method="POST" action="{{ route('historial.correo', $filtros) }}" class="campos">
+                    @csrf
+                    <p>Correo de confianza<br><strong style="overflow-wrap:anywhere">{{ $destino ?: 'Sin configurar' }}</strong></p>
+                    <a class="b claro" href="{{ route('ajustes.correo') }}">{{ $destino ? 'Modificar correo' : 'Configurar correo' }}</a>
+                    <p><strong>{{ $titulo }}</strong><br>{{ implode(' · ', array_diff_key($activos, ['fechas' => true, 'todos' => true])) }}</p>
+                    @if($totales['jornadas'])
+                        <p>Se enviará un Excel sin contraseña con {{ $totales['jornadas'] }} {{ $totales['jornadas'] === 1 ? 'jornada' : 'jornadas' }} de todas las páginas que coinciden con tus filtros. Incluye nombres, RUT y horarios.</p>
+                    @else
+                        <p>No hay asistencias con estos filtros. Se enviará un mensaje de prueba sin archivos ni datos personales.</p>
+                    @endif
+                    <div class="guardar">
+                        @if($destino)
+                            <input type="hidden" name="destino" value="{{ $destino }}">
+                            <input type="hidden" name="cantidad" value="{{ $totales['jornadas'] }}">
+                            <input type="hidden" name="operacion" value="{{ \Illuminate\Support\Str::uuid() }}">
+                            <button type="submit" class="b">{{ $totales['jornadas'] ? 'Enviar Excel' : 'Enviar prueba' }}</button>
+                        @endif
+                        <button type="button" class="b claro" data-cerrar>Cancelar</button>
+                    </div>
+                </form>
+            </dialog>
+        @endcan
         <dialog id="dialogo-excel">
             <h2>Descargar Excel</h2>
             <form method="GET" action="{{ route('historial.excel') }}" id="form-excel" class="campos">

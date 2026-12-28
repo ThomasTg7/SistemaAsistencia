@@ -29,14 +29,10 @@
                     <label>Hora de envío · Santiago de Chile
                         <input type="time" name="hora" required value="{{ old('hora', $config->hora) }}">
                     </label>
-                    <label>Clave del ZIP {{ $config->getRawOriginal('clave_zip') ? '· dejar en blanco para conservarla' : '' }}
-                        <input type="password" name="clave_zip" minlength="12" maxlength="128" autocomplete="new-password">
-                        <small>Usa al menos 12 caracteres y comparte la clave por otro medio. El destinatario necesitará un lector ZIP compatible con AES, como 7-Zip.</small>
-                    </label>
                     <input type="hidden" name="activo" value="0">
                     <label class="accesos-casilla"><input type="checkbox" name="activo" value="1" @checked(old('activo', $config->activo))>Activar envío diario</label>
                 @endif
-                <label>Tu contraseña actual
+                <label>Contraseña de tu cuenta para guardar los cambios
                     <input required type="password" name="current_password" autocomplete="current-password">
                 </label>
                 <button class="b">{{ $config->en_proceso ? 'Confirmar resultado' : 'Guardar configuración' }}</button>
@@ -51,8 +47,8 @@
                     </p>
                 @endif
                 <h2>Qué recibe el destinatario</h2>
-                <p>Un Excel protegido con las jornadas nuevas o corregidas de todas las empresas hasta ayer, incluidas las incompletas y anuladas. Si sigue abierto un turno nocturno, el envío espera al cierre.</p>
-                <p>Sin cambios no se envía nada. Al activar o cambiar el correo, el destinatario recibirá todo lo pendiente desde que se habilitó esta función, incluso durante las pausas. Si ya pasó la hora, puede enviarse de inmediato.</p>
+                <p>Un ZIP sin contraseña con un Excel de las jornadas nuevas o corregidas de todas las empresas hasta ayer, incluidas las incompletas y anuladas. Si sigue abierto un turno nocturno, el envío espera al cierre.</p>
+                <p>Sin cambios no se envía nada. Desde Historial puedes enviar un Excel manualmente, incluso con el envío diario pausado. Al activar o cambiar el correo, el destinatario recibirá todo lo pendiente desde que se habilitó esta función, incluso durante las pausas. Si ya pasó la hora, puede enviarse de inmediato.</p>
                 <p>Para recuperar tu contraseña, confirma tu dirección personal en <a class="enlace" href="{{ route('cuenta') }}">Mi cuenta</a>.</p>
             </section>
         </div>

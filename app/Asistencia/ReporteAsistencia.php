@@ -48,7 +48,7 @@ final class ReporteAsistencia
     }
 
     /** @param array<string, mixed> $filtros Los mismos de consulta(). */
-    public function excel(array $filtros = []): Spreadsheet
+    public function excel(array $filtros = [], bool $incluirAusentes = true): Spreadsheet
     {
         $libro = new Spreadsheet;
         $libro->removeSheetByIndex(0);
@@ -102,7 +102,7 @@ final class ReporteAsistencia
             $this->escribir($bruto, 2, ['No hay registros de asistencia para mostrar.']);
         }
 
-        $filas = [...array_values($meses), ...$this->sinJornadas($filtros, $conJornada)];
+        $filas = [...array_values($meses), ...($incluirAusentes ? $this->sinJornadas($filtros, $conJornada) : [])];
         usort($filas, fn (array $a, array $b) => [$a[1], $a[0], $a[2]] <=> [$b[1], $b[0], $b[2]]);
         foreach ($filas as $i => $valores) {
             $this->escribir($resumen, $i + 2, $valores);

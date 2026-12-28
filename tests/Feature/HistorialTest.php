@@ -167,8 +167,7 @@ class HistorialTest extends TestCase
             file_put_contents($archivo, $enviados[0][1]);
             $zip = new \ZipArchive;
             $this->assertTrue($zip->open($archivo));
-            $this->assertSame(\ZipArchive::EM_AES_256, $zip->statIndex(0)['encryption_method']);
-            $zip->setPassword('otra-clave-segura');
+            $this->assertSame(\ZipArchive::EM_NONE, $zip->statIndex(0)['encryption_method']);
             $excel = $zip->getFromName('Asistencia.xlsx');
             $zip->close();
             file_put_contents($archivo, $excel);
@@ -185,7 +184,7 @@ class HistorialTest extends TestCase
     {
         $this->post('/configuracion/correo', [
             'correo' => 'destino@example.com', 'hora' => '06:00', 'activo' => '1',
-            'current_password' => 'clave-de-prueba', 'clave_zip' => 'otra-clave-segura',
+            'current_password' => 'clave-de-prueba',
         ])->assertSessionHasNoErrors();
         $this->assertTrue(ScheduledReportConfig::actual()->activo);
     }
@@ -197,8 +196,7 @@ class HistorialTest extends TestCase
         $this->assertNotNull($this->jornada->fresh()->reporte_pendiente);
         $this->post('/configuracion/correo', ['current_password' => 'incorrecta'])->assertSessionHasErrors('current_password');
         $this->activarCorreo();
-        $this->get('/configuracion/correo')->assertOk()->assertDontSee('otra-clave-segura');
-        $this->assertNotSame('otra-clave-segura', ScheduledReportConfig::actual()->getRawOriginal('clave_zip'));
+        $this->get('/configuracion/correo')->assertOk()->assertDontSee('Clave del ZIP');
         $this->actingAs($this->crearUsuario('coordinador'));
         $this->get('/configuracion/correo')->assertForbidden();
         $this->post('/configuracion/correo')->assertForbidden();
@@ -270,6 +268,53 @@ class HistorialTest extends TestCase
             'current_password' => 'clave-de-prueba',
         ])->assertSessionHasNoErrors();
         $this->assertNull($this->jornada->fresh()->reporte_pendiente);
+    }
+
+    public function test_envio_manual_confirma_destino_aplica_filtros_y_no_consume_pendientes(): void
+    {
+        $this->get('/historial-asistencia')->assertSee('Configurar correo');
+        $this->activarCorreo();
+        ScheduledReportConfig::query()->update(['activo' => false]);
+        $this->get('/historial-asistencia')->assertSee('Modificar correo')->assertSee('destino@example.com');
+        $mensajes = [];
+        Event::listen(function (MessageSending $e) use (&$mensajes) {
+            $mensajes[] = $e->message;
+        });
+        $datos = ['cantidad' => 1, 'destino' => 'destino@example.com', 'operacion' => (string) \Illuminate\Support\Str::uuid()];
+        $url = '/historial-asistencia/correo?desde=2026-12-21&hasta=2026-12-21';
+        $this->post($url, ['destino' => 'otro@example.com'] + $datos)->assertSessionHasErrors('destino');
+        $this->post($url, ['cantidad' => 0] + $datos)->assertSessionHasErrors('cantidad');
+        $this->post($url, $datos)->assertSessionHas('estado');
+        $this->post($url, $datos)->assertSessionHasErrors('correo');
+        $this->assertCount(1, $mensajes);
+        $this->assertSame('destino@example.com', $mensajes[0]->getTo()[0]->getAddress());
+        $this->assertStringEndsWith('.xlsx', $mensajes[0]->getAttachments()[0]->getFilename());
+        $this->assertNotNull($this->jornada->fresh()->reporte_pendiente);
+        $this->assertNull(ScheduledReportConfig::actual()->ultimo_dia);
+        $this->get('/historial-asistencia?desde=2026-12-22')->assertSee('Enviar prueba');
+        $this->post('/historial-asistencia/correo?desde=2026-12-22', [
+            'cantidad' => 0, 'operacion' => (string) \Illuminate\Support\Str::uuid(),
+        ] + $datos)->assertSessionHas('estado', 'Correo de prueba enviado.');
+        $this->assertCount(2, $mensajes);
+        $this->assertSame([], $mensajes[1]->getAttachments());
+        $this->actingAs($this->crearUsuario('coordinador'));
+        $this->post($url, $datos)->assertForbidden();
+    }
+
+    public function test_aviso_correo_de_recuperacion_hasta_confirmarlo(): void
+    {
+        config(['auth.recuperacion_correo' => true]);
+        $this->get('/inicio')->assertSee('Agrega tu correo electrónico');
+        $this->get('/cuenta')->assertSeeInOrder(['Correo de recuperación', 'Agrega y confirma', 'Cambiar contraseña']);
+        $usuario = auth()->user();
+        $usuario->email_pendiente = 'personal@example.com';
+        $usuario->save();
+        $this->get('/inicio')->assertSee('Abre el enlace');
+        $usuario->email = $usuario->email_pendiente;
+        $usuario->email_pendiente = null;
+        $usuario->email_verified_at = now();
+        $usuario->save();
+        $this->get('/inicio')->assertDontSee('Recuperación de contraseña');
     }
 
     public function test_corregir_rechaza_horas_futuras(): void

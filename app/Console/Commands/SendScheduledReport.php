@@ -51,9 +51,9 @@ class SendScheduledReport extends Command
                 if (! app()->environment('testing') && config('mail.default') !== 'smtp') {
                     throw new \RuntimeException;
                 }
-                $zip = $adjunto->generar($filas, $ahora, $config->clave_zip);
+                $zip = $adjunto->generar($filas, $ahora);
             } catch (Throwable) {
-                $config->error = 'No se pudo preparar el adjunto. Revisa la clave y el servicio de correo.';
+                $config->error = 'No se pudo preparar el adjunto. Revisa el servicio de correo.';
                 $config->reintentar_at = null;
                 $config->save();
 

@@ -8,12 +8,17 @@ use App\Asistencia\ReporteAsistencia;
 use App\Asistencia\VentanaTurno;
 use App\Models\Empresa;
 use App\Models\Jornada;
+use App\Models\ScheduledReportConfig;
 use App\Models\Turno;
 use App\Support\Actividad;
 use Carbon\CarbonImmutable;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Mail\Message;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -41,6 +46,7 @@ class HistorialController extends Controller
         $jornadas = (clone $consulta)->with(['correcciones', 'marcas'])->paginate(50)->withQueryString();
 
         return view('historial_asistencia', [
+            'destino' => $request->user()->can('administrar') ? ScheduledReportConfig::actual()->correo : null,
             'temporadas' => DB::table('temporadas')->orderByDesc('desde')->get(),
             'filtros' => $filtros,
             'empresas' => Empresa::with(['turnos' => fn ($q) => $q->orderBy('hora_entrada')])->orderBy('nombre')->get(),
@@ -88,6 +94,62 @@ class HistorialController extends Controller
         $empresa = isset($filtros['empresa_id']) ? Empresa::find($filtros['empresa_id'])->nombre : 'Todas las empresas';
 
         return $this->descargar($filtros, 'Asistencia_'.Str::slug($empresa, '_'));
+    }
+
+    public function enviarCorreo(Request $request): RedirectResponse
+    {
+        $filtros = $this->filtros($request);
+        $datos = $request->validate([
+            'destino' => 'required|string|email:rfc',
+            'cantidad' => 'required|integer|min:0',
+            'operacion' => 'required|uuid',
+        ]);
+        $destino = ScheduledReportConfig::actual()->correo;
+        if (! $destino || $destino !== $datos['destino']) {
+            return back()->withErrors(['destino' => 'El correo de confianza cambió. Confirma nuevamente el destino.']);
+        }
+        $cantidad = (int) $datos['cantidad'];
+        if ($cantidad !== $this->reporte->consulta($filtros)->count()) {
+            return back()->withErrors(['cantidad' => 'Cambió la cantidad de jornadas. Revisa el historial antes de enviar.']);
+        }
+        if (! app()->environment('testing') && config('mail.default') !== 'smtp') {
+            return back()->withErrors(['correo' => 'El servicio de correo no está configurado.']);
+        }
+        if (! Cache::add('historial-correo:'.$datos['operacion'], true, 600)) {
+            return back()->withErrors(['correo' => 'Esta solicitud ya se procesó. Revisa la bandeja de destino.']);
+        }
+
+        $fecha = CarbonImmutable::now(VentanaTurno::ZONA)->format('Y-m-d_H-i');
+        $texto = $cantidad
+            ? "El Excel adjunto contiene {$cantidad} jornadas seleccionadas en Historial. Horas de Santiago de Chile."
+            : 'Este es un correo de prueba de Asistencia. No hay jornadas para los filtros seleccionados. No se adjuntan datos personales.';
+        try {
+            $envio = Mail::raw($texto, function (Message $mensaje) use ($destino, $filtros, $cantidad, $fecha) {
+                $mensaje->to($destino)->subject($cantidad ? "Historial de asistencia · {$fecha}" : 'Prueba de correo de asistencia');
+                if ($cantidad) {
+                    $libro = $this->reporte->excel($filtros, incluirAusentes: false);
+                    $archivo = fopen('php://memory', 'w+b');
+                    try {
+                        (new Xlsx($libro))->save($archivo);
+                        rewind($archivo);
+                        $mensaje->attachData(stream_get_contents($archivo), "Asistencia_{$fecha}.xlsx", [
+                            'mime' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                        ]);
+                    } finally {
+                        fclose($archivo);
+                        $libro->disconnectWorksheets();
+                    }
+                }
+            });
+        } catch (\Throwable) {
+            $envio = null;
+        }
+        if (! $envio) {
+            return back()->withErrors(['correo' => 'No se pudo confirmar el envío. Revisa la bandeja antes de volver a intentarlo.']);
+        }
+        Actividad::registrar($cantidad ? 'asistencia.enviar_excel' : 'asistencia.probar_correo', null, ['jornadas' => $cantidad]);
+
+        return back()->with('estado', $cantidad ? 'Excel enviado al correo de confianza.' : 'Correo de prueba enviado.');
     }
 
     /** @return array<string, mixed> Solo los filtros con valor. */

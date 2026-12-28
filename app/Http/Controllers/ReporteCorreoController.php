@@ -51,22 +51,13 @@ class ReporteCorreoController extends Controller
                 'correo' => ['nullable', 'required_if:activo,1', 'string', 'email:rfc', 'max:254'],
                 'hora' => ['required', 'date_format:H:i'],
                 'activo' => ['required', 'in:0,1'],
-                'clave_zip' => ['nullable', 'string', 'min:12', 'max:128', 'different:current_password'],
             ], [
                 'correo.required_if' => 'Ingresa el correo de confianza para activar el envío.',
                 'correo.email' => 'Escribe una sola dirección válida.',
-                'clave_zip.min' => 'La clave del ZIP debe tener al menos 12 caracteres.',
-                'clave_zip.different' => 'Elige una clave distinta a tu contraseña de acceso.',
             ]);
             $config->activo = $request->boolean('activo');
             $config->correo = $datos['correo'] ?? null;
             $config->hora = $datos['hora'];
-            if ($request->filled('clave_zip')) {
-                $config->clave_zip = $datos['clave_zip'];
-            }
-            if ($config->activo && ! $config->clave_zip) {
-                throw ValidationException::withMessages(['clave_zip' => 'Define una clave para proteger el Excel.']);
-            }
             $config->limpiarError();
             $config->save();
             Actividad::registrar('asistencia.configurar_correo', $config, ['activo' => $config->activo, 'hora' => $config->hora]);

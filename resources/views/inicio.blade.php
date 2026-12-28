@@ -92,3 +92,12 @@
     @endcan
 </div>
 @endsection
+    @if(!auth()->user()->email_verified_at && !auth()->user()->requiere_cambio_clave && \App\Support\AccesoCuenta::recuperacionDisponible())
+        <section class="guia-inicial">
+            <div>
+                <h2>Recuperación de contraseña</h2>
+                <p>{{ auth()->user()->email_pendiente ? 'Abre el enlace que enviamos a tu correo para confirmar tu dirección.' : 'Agrega tu correo electrónico para poder recuperar tu contraseña.' }}</p>
+            </div>
+            <a class="b claro" href="{{ route('cuenta') }}#correo-recuperacion">{{ auth()->user()->email_pendiente ? 'Revisar correo' : 'Agregar correo' }}</a>
+        </section>
+    @endif

@@ -52,6 +52,8 @@ Route::middleware('auth')->group(function () {
     Route::post('/trabajadores/{trabajador}/cambios-turno', [TrabajadorController::class, 'guardarCambioTurno'])->name('trabajadores.cambios.store')->middleware('can:personas.turnos');
     Route::post('/asistencia/registrar-extraordinario', [AsistenciaController::class, 'registrarExtraordinario'])->name('asistencia.registrar.extraordinario')->middleware('can:asistencia.extraordinaria');
     Route::get('/historial-asistencia/excel', [HistorialController::class, 'generarExcel'])->name('historial.excel')->middleware('can:historial.exportar');
+    Route::post('/historial-asistencia/correo', [HistorialController::class, 'enviarCorreo'])
+        ->middleware(['can:historial.exportar', 'can:administrar', 'throttle:5,1,historial-correo'])->name('historial.correo');
     Route::put('/jornadas/{jornada}', [JornadaController::class, 'update'])->name('jornadas.update')->middleware('can:historial.corregir');
     Route::post('/jornadas/{jornada}/anular', [JornadaController::class, 'anular'])->name('jornadas.anular')->middleware('can:historial.anular');
     Route::post('/turnos', [TurnoController::class, 'store'])->name('turnos.store')->middleware('can:turnos.gestionar');

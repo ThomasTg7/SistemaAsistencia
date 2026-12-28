@@ -12,7 +12,7 @@ use ZipArchive;
 
 final class AdjuntoAsistencia
 {
-    public function generar(Collection $jornadas, CarbonImmutable $ahora, #[\SensitiveParameter] string $clave): string
+    public function generar(Collection $jornadas, CarbonImmutable $ahora): string
     {
         $libro = new Spreadsheet;
         $hoja = $libro->getActiveSheet()->setTitle('Asistencia');
@@ -42,11 +42,10 @@ final class AdjuntoAsistencia
             rewind($excel);
             $zip = new ZipArchive;
             $nombre = 'Asistencia.xlsx';
-            if (! $clave || $zip->open($archivo, ZipArchive::OVERWRITE) !== true
+            if ($zip->open($archivo, ZipArchive::OVERWRITE) !== true
                 || ! $zip->addFromString($nombre, stream_get_contents($excel))
-                || ! $zip->setEncryptionName($nombre, ZipArchive::EM_AES_256, $clave)
                 || ! $zip->close()) {
-                throw new RuntimeException('No se pudo proteger el reporte.');
+                throw new RuntimeException('No se pudo comprimir el reporte.');
             }
 
             return file_get_contents($archivo) ?: throw new RuntimeException('Adjunto vacío.');

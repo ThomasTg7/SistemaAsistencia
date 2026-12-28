@@ -32,6 +32,26 @@
             </div>
         @endif
 
+        @if(!auth()->user()->requiere_cambio_clave && \App\Support\AccesoCuenta::recuperacionDisponible())
+            <section id="correo-recuperacion">
+                <h2>Correo de recuperación</h2>
+                @if(auth()->user()->email_verified_at)
+                    <p>{{ auth()->user()->email }}</p>
+                @elseif(!auth()->user()->email_pendiente)
+                    <p class="accesos-estado" role="status">Agrega y confirma tu correo electrónico para poder recuperar tu contraseña.</p>
+                @endif
+                @if(auth()->user()->email_pendiente)
+                    <p>Revisa la bandeja de {{ auth()->user()->email_pendiente }} y abre el enlace de confirmación.</p>
+                @endif
+                <form method="POST" action="{{ route('correo.solicitar') }}" class="campos accesos-form">
+                    @csrf
+                    <label>Correo electrónico <input type="email" name="email" value="{{ old('email', auth()->user()->email_pendiente) }}" maxlength="254" required autocomplete="email"></label>
+                    <label>Contraseña actual <input type="password" name="current_password" required autocomplete="current-password"></label>
+                    <button class="b claro">Enviar confirmación</button>
+                </form>
+            </section>
+        @endif
+
         <section>
             <h2>Cambiar contraseña</h2>
             <form method="POST" action="{{ route('password.change') }}" class="campos accesos-form">
@@ -42,22 +62,6 @@
                 <button type="submit" class="b">Cambiar contraseña</button>
             </form>
         </section>
-
-        @if(!auth()->user()->requiere_cambio_clave && \App\Support\AccesoCuenta::recuperacionDisponible())
-            <section>
-                <h2>Correo de recuperación</h2>
-                <p>{{ auth()->user()->email_verified_at ? auth()->user()->email : 'Sin correo confirmado' }}</p>
-                @if(auth()->user()->email_pendiente)
-                    <p>Pendiente de confirmación: {{ auth()->user()->email_pendiente }}.</p>
-                @endif
-                <form method="POST" action="{{ route('correo.solicitar') }}" class="campos accesos-form">
-                    @csrf
-                    <label>Nuevo correo <input type="email" name="email" value="{{ old('email') }}" maxlength="254" required autocomplete="email"></label>
-                    <label>Contraseña actual <input type="password" name="current_password" required autocomplete="current-password"></label>
-                    <button class="b claro">Enviar confirmación</button>
-                </form>
-            </section>
-        @endif
 
         <form method="POST" action="{{ route('logout') }}">@csrf<button type="submit" class="b claro">Cerrar sesión</button></form>
     </div>
