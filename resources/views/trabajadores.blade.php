@@ -197,14 +197,47 @@
 @endif
 
 @if($puedeImportar)
-    <dialog id="dialogo-importar">
-        <h2>Cargar personas con Excel</h2>
+    <dialog id="dialogo-importar" aria-labelledby="titulo-importar">
+        <h2 id="titulo-importar">Cargar personas con Excel</h2>
         <form id="form-importar" class="campos">
-            <ol class="pasos">
-                <li><h3>1. Descarga la plantilla</h3><p class="suave">Trae listas con tus empresas y turnos para elegir.</p><a class="b claro" href="{{ route('trabajadores.plantilla') }}">Descargar plantilla</a></li>
-                <li><h3>2. Llénala y súbela</h3><p class="suave">También sirve tu propio Excel si tiene esos títulos.</p>
-                    <input type="file" name="archivo" accept=".xlsx,.xls" required aria-label="Excel con personas"></li>
-            </ol>
+            <section>
+                <h3>1. Descarga la plantilla</h3>
+                <p>La empresa y el turno deben estar activos. Al crear una empresa se generan los turnos Día y Noche. Si los cambias, vuelve a descargar la plantilla.</p>
+                @can('turnos.ver')
+                    <a class="enlace" href="{{ route('configuracion.turnos.index') }}">Revisar empresas y turnos</a>
+                @endcan
+                <a class="b claro" href="{{ route('trabajadores.plantilla') }}">Descargar plantilla</a>
+            </section>
+            <aside class="guia-excel" aria-labelledby="titulo-guia-excel">
+                <h3 id="titulo-guia-excel">Cómo llenar el Excel</h3>
+                <p>En la hoja <strong>Personas</strong>, usa una fila por trabajador desde la fila 2. Conserva los encabezados.</p>
+                <p>Los encabezados, la empresa, el turno y la salud se comparan sin distinguir tildes ni mayúsculas. Los nombres y apellidos se guardan como los escribas.</p>
+                <h4><span class="muestra-excel">*</span> Obligatorios · verde oscuro</h4>
+                <dl>
+                    <dt>Empresa y turno</dt>
+                    <dd>Elige primero la empresa y luego uno de sus turnos. Escribe el nombre del turno, por ejemplo «Día», sin las horas.</dd>
+                    <dt>Nombres y apellidos</dt>
+                    <dd>Usa dos columnas. Por ejemplo, «Ana María» en Nombres y «Soto Pérez» en Apellidos.</dd>
+                    <dt>RUT</dt>
+                    <dd>Incluye el dígito verificador. Se acepta 12.345.678-5, 12345678-5 o 123456785, y también K o k.</dd>
+                    <dt>Fecha de ingreso</dt>
+                    <dd>Indica cuándo empieza a trabajar, por ejemplo 15/12/2026.</dd>
+                </dl>
+                <h4><span class="muestra-excel opcional"></span> Opcionales · verde claro</h4>
+                <p>Teléfono, domicilio, banco, tipo de cuenta, número de cuenta, AFP y salud (FONASA o ISAPRE). Puedes dejarlos en blanco.</p>
+                @cannot('personas.datos_privados')
+                    <p class="alerta">Tu cuenta no puede importar datos privados. Deja vacías las columnas opcionales.</p>
+                @endcannot
+            </aside>
+            <section>
+                <h3>2. Sube el archivo</h3>
+                <p>También puedes usar tu propio Excel con los mismos títulos. Hasta 1.000 personas y 5 MB por archivo (.xlsx o .xls).</p>
+                <input type="file" name="archivo" accept=".xlsx,.xls" required aria-label="Excel con personas">
+            </section>
+            <section>
+                <h3>3. Revisa y confirma</h3>
+                <p>Al elegir el archivo verás un resumen. Solo se agregarán las personas nuevas sin errores. Las fichas activas no se modifican y los reingresos se confirman por separado.</p>
+            </section>
             <div id="revision" class="revision" role="status"></div>
             <p class="error" role="alert"></p>
             <div class="guardar"><button type="submit" class="b" disabled>Agregar personas</button><button type="button" class="b claro" data-cerrar>Cancelar</button></div>

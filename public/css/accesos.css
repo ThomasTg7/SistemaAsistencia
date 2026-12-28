@@ -1,5 +1,9 @@
 .accesos-pagina { max-width: 84rem; margin-inline: auto; padding: 0 var(--lado) 2rem; }
 .accesos-pagina-form { max-width: 70rem; }
+.accesos-panel.reinicio { margin-top: 2rem; border-top: 3px solid var(--rojo); }
+.accesos-pagina.revision-borrado { max-width: 46rem; }
+.revision-borrado .datos { grid-template-columns: minmax(0, 1fr) auto; padding: 1rem; background: var(--fondo); border-radius: var(--radio); }
+.revision-borrado dd { text-align: right; font-variant-numeric: tabular-nums; }
 .accesos-pagina .tope { padding-inline: 0; margin-bottom: .5rem; overflow-wrap: anywhere; }
 .accesos-pagina .b { white-space: normal; text-align: center; }
 .accesos-hoja { margin-block: 1rem; max-width: 48rem; gap: 1rem; }

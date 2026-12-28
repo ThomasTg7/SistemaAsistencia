@@ -300,8 +300,25 @@ dialog form > .enlace:last-child, dialog > ul:last-child { margin-bottom: 24px; 
 .franja-boton[open] > summary { margin-bottom: 14px; }
 
 /* Carga por Excel */
-.pasos { display: grid; gap: 20px; }
-.pasos > li { display: grid; gap: 8px; }
+#form-importar { grid-template-columns: minmax(0, 1fr); gap: 14px 28px; }
+#form-importar section, .guia-excel { display: grid; gap: 9px; align-content: start; min-width: 0; }
+#form-importar section + section { border-top: 1px solid var(--linea); padding-top: 16px; }
+#form-importar .enlace { display: inline-flex; align-items: center; justify-self: start; }
+#form-importar p, .guia-excel dd { font-size: 15px; color: var(--gris); }
+#form-importar .alerta { color: var(--rojo); }
+.guia-excel { padding: 16px; background: var(--fondo); border: 1px solid var(--linea); border-radius: var(--radio); }
+.guia-excel h4 { display: flex; align-items: center; gap: 8px; margin: 8px 0 0; color: var(--hondo); }
+.muestra-excel { display: grid; place-items: center; width: 22px; height: 22px; flex: none; background: var(--marca); color: white; border-radius: 5px; }
+.muestra-excel.opcional { background: var(--brote); border: 1px solid var(--linea); }
+.guia-excel dt { font-weight: 600; }
+.guia-excel dd + dt { margin-top: 8px; }
+@media (min-width: 900px) {
+    #dialogo-importar { width: min(920px, 96vw); }
+    #form-importar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    #form-importar > * { grid-column: 1; }
+    #form-importar .guia-excel { grid-column: 2; grid-row: 1 / 4; align-self: start; }
+    #form-importar .revision, #form-importar .error, #form-importar .guardar { grid-column: 1 / -1; }
+}
 .revision { display: grid; gap: 14px; }
 .revision .grupo { padding-left: 14px; border-left: 5px solid var(--hoja); }
 .revision .grupo.malas { border-color: var(--rojo); }

@@ -41,5 +41,28 @@
             <a class="enlace" href="{{ route('respaldos.index') }}">Configurar la conservación de respaldos</a>
         </div>
     </form>
+    <section class="accesos-panel campos reinicio" aria-labelledby="titulo-reinicio">
+        <h2 id="titulo-reinicio">Borrar datos de la operación</h2>
+        <p>Elige qué quieres borrar en todas las empresas. Podrás revisar las cantidades antes de confirmar.</p>
+        <form class="accesos-form" method="GET" action="{{ route('ajustes.revisar') }}">
+            <fieldset>
+                <legend>Alcance del borrado</legend>
+                <label class="accesos-casilla"><input type="radio" name="alcance" value="asistencias" required>
+                    <span>Solo asistencias<small>Elimina las jornadas, marcas y correcciones. Conserva las fichas de los trabajadores.</small></span>
+                </label>
+                <label class="accesos-casilla"><input type="radio" name="alcance" value="personas">
+                    <span>Asistencias y trabajadores<small>Elimina también las fichas activas e inactivas, sus períodos y cambios de turno. Conserva empresas, turnos y temporadas.</small></span>
+                </label>
+                <label class="accesos-casilla"><input type="radio" name="alcance" value="operacion">
+                    <span>Toda la operación<small>Elimina todo lo anterior, las empresas, sus turnos, las temporadas y las asignaciones de cuentas a empresas.</small></span>
+                </label>
+            </fieldset>
+            <p class="suave">Siempre se conservan las cuentas, roles, configuración, respaldos y el registro de actividad.</p>
+            <div class="accesos-pie-form">
+                <button class="b peligro" type="submit">Revisar datos a borrar</button>
+                <a class="enlace" href="{{ route('respaldos.index') }}">Crear un respaldo</a>
+            </div>
+        </form>
+    </section>
 </div>
 @endsection

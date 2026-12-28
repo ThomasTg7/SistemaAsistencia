@@ -15,7 +15,7 @@
         if ($usuario->can('turnos.ver')) {
             array_splice($escritorio, -1, 0, [['configuracion.turnos.index', 'Turnos', 'turnos']]);
         }
-        $enGestion = request()->routeIs('usuarios.*', 'roles.*', 'ajustes', 'respaldos.*', 'actividad', 'ayuda');
+        $enGestion = request()->routeIs('usuarios.*', 'roles.*', 'ajustes', 'ajustes.*', 'respaldos.*', 'actividad', 'ayuda');
     @endphp
     <a class="saltar" href="#contenido">Ir al contenido</a>
     <header class="cabecera">

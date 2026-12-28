@@ -18,9 +18,19 @@ Para una demostración independiente en local se puede usar `.env.local.example`
 
 - **Administración** configura la identidad de la aplicación, crea empresas, revisa los turnos y agrega personas. En **Más → Usuarios y roles** crea varias cuentas de coordinación, duplica roles o define otros desde cero. Elige las empresas de cada cuenta. Las funciones globales se reservan a Administración.
 - **Coordinador** abre Marcar desde Inicio y elige ingreso, salida o extra. Si la cámara falla, puede escribir el RUT. Ante **Sin confirmar**, consulta el resultado antes de repetir. No se guardan marcas sin conexión.
-- **Personas** permite importar un Excel, revisar conflictos, completar reingresos por separado e imprimir credenciales. Revisa cuántas personas están seleccionadas antes de confirmar un lote. Resuelve las jornadas abiertas antes de una baja o un traslado.
+- **Personas** permite importar un Excel, revisar conflictos, completar reingresos por separado e imprimir credenciales. Revisa cuántas personas están seleccionadas antes de confirmar un lote. Las jornadas sin salida generan un aviso al dar de baja. Los traslados requieren cerrarlas.
 - **Historial** permite filtrar por fechas, mes, año y temporada, descargar Excel y revisar correcciones según el permiso. Empezar otra temporada conserva los registros anteriores. Una empresa renombrada también se muestra con el nombre actualizado en las consultas históricas.
 - **Más → Actividad** permite investigar cambios. **Más → Respaldos** muestra el resultado de las copias y permite crearlas o descargarlas. Consulta la [guía de respaldos](docs/respaldos.md) para activar el cifrado, configurar una réplica y ensayar la restauración.
+
+## Reiniciar la operación
+
+En **Más → Configuración → Borrar datos de la operación**, Administración puede revisar el alcance y las cantidades antes de confirmar. El borrado afecta a todas las empresas y fechas. Si solo cambia la temporada, puedes conservar los registros anteriores desde Historial.
+
+- **Solo asistencias** elimina jornadas, marcas y correcciones.
+- **Asistencias y trabajadores** elimina además las fichas activas e inactivas, períodos de actividad y cambios de turno.
+- **Toda la operación** elimina además temporadas, empresas, turnos y las asignaciones de cuentas a empresas. Vuelve a asignar las cuentas con acceso limitado al crear nuevas empresas.
+
+Se conservan las cuentas, roles, configuración, registro de actividad y respaldos. No se genera una copia automática. Antes de borrar datos que quieras conservar, guarda y verifica un respaldo. Detén el marcaje y las cargas durante el reinicio. La confirmación requiere la contraseña actual y escribir **BORRAR**. Si pasan diez minutos o cambian las cantidades, vuelve a revisar la selección.
 
 ## Pruebas aisladas
 

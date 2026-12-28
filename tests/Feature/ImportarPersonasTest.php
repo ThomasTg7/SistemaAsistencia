@@ -106,6 +106,32 @@ class ImportarPersonasTest extends TestCase
         $this->assertEqualsCanonicalizing(array_slice($ids, 50), $faltantes['trabajadores']->modelKeys());
     }
 
+    public function test_ignora_tildes_y_mayusculas_sin_cambiar_la_identidad(): void
+    {
+        $this->dia->empresa->update(['nombre' => 'Los Álamos']);
+        $filas = [
+            ['EMPRÉSA', 'tUrNo', 'NOMBRES', 'apellidos', 'rut', 'FECHA DE INGRESO', 'TELEFONO', 'prevision de SALUD'],
+            ['LOS ALAMOS', 'dia', 'José María', 'Muñoz Díaz', '123456785', '01/12/2026', '00123', 'fÓnAsa'],
+            ['los álamos', 'DÍA', 'Ana', 'Pérez', '12345670k', '02/12/2026', '', 'isapré'],
+        ];
+        $this->subir($this->archivo($filas), confirmar: true)->assertCreated();
+        $this->assertDatabaseHas('trabajadores', [
+            'nombres' => 'José María', 'apellidos' => 'Muñoz Díaz', 'numero_contacto' => '00123',
+            'turno_id' => $this->dia->id, 'empresa_id' => $this->dia->empresa_id, 'sistema_salud' => 'FONASA',
+        ]);
+        $this->assertDatabaseHas('trabajadores', ['rut' => '12345670-K', 'sistema_salud' => 'ISAPRE']);
+    }
+
+    public function test_no_elige_una_empresa_ambigua_sin_confirmar_el_nombre(): void
+    {
+        $this->crearTurnoDia($this->crearEmpresa('Príze'));
+        $this->subir($this->archivo([
+            self::ENCABEZADOS,
+            ['PRIZE', 'dia', 'Ana', 'Pérez', '123456785', '01/12/2026'],
+            ['Prize', 'dia', 'Luis', 'Rojas', '11111111-1', '01/12/2026'],
+        ]))->assertOk()->assertJsonPath('errores.0.fila', 2)->assertJsonPath('nuevas', ['Luis Rojas']);
+    }
+
     public function test_excel_admite_rut_numerico_y_k_minuscula(): void
     {
         $filas = [
@@ -192,13 +218,22 @@ class ImportarPersonasTest extends TestCase
 
     public function test_la_plantilla_llena_se_puede_subir(): void
     {
+        $this->get('/trabajadores')->assertOk()->assertSee('Cómo llenar el Excel')
+            ->assertSee('Obligatorios · verde oscuro')->assertSee('Opcionales · verde claro')
+            ->assertSee('La empresa y el turno deben estar activos');
         $r = $this->get('/trabajadores/plantilla')->assertOk();
         file_put_contents($ruta = $this->temporal(), $r->streamedContent());
 
         $libro = IOFactory::load($ruta);
         $hoja = $libro->getSheetByName('Personas');
+        $this->assertSame(array_map(fn ($titulo) => $titulo.' *', self::ENCABEZADOS), $hoja->rangeToArray('A1:F1')[0]);
+        $this->assertSame('Teléfono', $hoja->getCell('G1')->getValue());
+        $this->assertStringContainsString('123456785', $libro->getSheetByName('Instrucciones')->getCell('A4')->getValue());
         $this->assertStringContainsString('Listas!', $hoja->getCell('A2')->getDataValidation()->getFormula1());
         $this->assertSame('Prize', $libro->getSheetByName('Listas')->getCell('D1')->getValue());
+        $this->assertFalse($hoja->getCell('B2')->getDataValidation()->getShowErrorMessage());
+        $hoja->setCellValue('A2', 'prÍzE');
+        $this->assertSame('PRIZE', $libro->getSheetByName('Listas')->getCell('E2')->getCalculatedValue());
         foreach (['Prize', 'Día', 'Luis', 'Rojas', '12345678-5', 46357] as $i => $valor) {
             $hoja->setCellValue([$i + 1, 2], $valor);
         }

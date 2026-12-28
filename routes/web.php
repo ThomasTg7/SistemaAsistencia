@@ -7,6 +7,7 @@ use App\Http\Controllers\HistorialController;
 use App\Http\Controllers\ImportarPersonasController;
 use App\Http\Controllers\InicioController;
 use App\Http\Controllers\JornadaController;
+use App\Http\Controllers\ReinicioController;
 use App\Http\Controllers\TrabajadorController;
 use App\Http\Controllers\TurnoController;
 use Illuminate\Support\Facades\Route;
@@ -24,6 +25,8 @@ Route::middleware('auth')->group(function () {
         Route::view('/mas', 'mas')->name('mas');
         Route::view('/configuracion', 'ajustes')->name('ajustes');
         Route::post('/configuracion', [ConfiguracionController::class, 'guardar'])->name('ajustes.guardar');
+        Route::get('/configuracion/borrar', [ReinicioController::class, 'revisar'])->name('ajustes.revisar');
+        Route::post('/configuracion/borrar', [ReinicioController::class, 'borrar'])->middleware('throttle:5,1')->name('ajustes.borrar');
         Route::post('/guia/finalizar', [ConfiguracionController::class, 'finalizar'])->name('guia.finalizar');
         Route::get('/actividad', [ConfiguracionController::class, 'actividad'])->name('actividad');
         Route::post('/temporadas', [ConfiguracionController::class, 'temporada'])->name('temporadas.store');

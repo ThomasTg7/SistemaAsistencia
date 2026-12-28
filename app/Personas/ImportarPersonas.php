@@ -5,7 +5,9 @@ namespace App\Personas;
 use App\Models\Empresa;
 use App\Models\Trabajador;
 use App\Support\Rut;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
 use PhpOffice\PhpSpreadsheet\Cell\Cell;
@@ -19,8 +21,8 @@ final class ImportarPersonas
 {
     public const MAXIMO = 1000;
 
-    /** @var array<string, array{Empresa, array<string, int>}> Empresas activas y sus turnos, por nombre sin tildes. */
-    private array $empresas;
+    /** @var Collection<string, Collection<int, Empresa>> */
+    private Collection $empresas;
 
     /**
      * @return array{nuevas: list<array<string, mixed>>, existentes: list<string>, inactivas: list<array<string,mixed>>, errores: list<array{fila: int, nombre: string, mensaje: string}>}
@@ -31,9 +33,7 @@ final class ImportarPersonas
     {
         $filas = $this->filas($ruta);
         $this->empresas = Empresa::where('is_active', true)->with(['turnos' => fn ($q) => $q->where('activo', true)])->get()
-            ->mapWithKeys(fn (Empresa $e) => [ColumnasPersona::clave($e->nombre) => [
-                $e, $e->turnos->mapWithKeys(fn ($t) => [ColumnasPersona::clave($t->nombre) => $t->id])->all(),
-            ]])->all();
+            ->groupBy(fn (Empresa $e) => ColumnasPersona::clave($e->nombre));
         $registrados = Trabajador::get(['id', 'rut', 'activo', 'empresa_id', 'turno_id'])->keyBy('rut');
         $privados = array_diff(array_keys(ReglasPersona::datos()), ['nombres', 'apellidos', 'fecha_ingreso']);
         $puedePrivados = auth()->user()->can('personas.datos_privados');
@@ -101,17 +101,32 @@ final class ImportarPersonas
         if ($empresa === '' || $turno === '') {
             return $empresa === '' ? 'Falta la empresa.' : 'Falta el turno.';
         }
-        [$modelo, $turnos] = $this->empresas[ColumnasPersona::clave($empresa)] ?? [null, []];
-        if ($modelo === null) {
+        $empresas = $this->empresas->get(ColumnasPersona::clave($empresa));
+        if ($empresas === null) {
             return "La empresa \"$empresa\" no existe o está desactivada.";
         }
+        $modelo = $this->coincidencia($empresas, $empresa);
+        if ($modelo === null) {
+            return 'Hay varias empresas con un nombre similar. Escribe el nombre exacto de la empresa.';
+        }
         $fila['empresa_id'] = $modelo->id;
-        $fila['turno_id'] = $turnos[ColumnasPersona::clave($turno)] ?? null;
-        if ($fila['turno_id'] === null) {
+        $clave = ColumnasPersona::clave($turno);
+        $turnos = $modelo->turnos->filter(fn ($t) => ColumnasPersona::clave($t->nombre) === $clave);
+        if ($turnos->isEmpty()) {
             return "El turno \"$turno\" no existe en {$modelo->nombre}.";
+        }
+        $fila['turno_id'] = $this->coincidencia($turnos, $turno)?->id;
+        if ($fila['turno_id'] === null) {
+            return 'Hay varios turnos con un nombre similar. Escribe el nombre exacto del turno.';
         }
 
         return Validator::make($fila, ['rut' => ReglasPersona::rut()] + ReglasPersona::datos(), ReglasPersona::MENSAJES)->errors()->first() ?: null;
+    }
+
+    /** Si dos nombres se normalizan igual, nunca asignar el último por defecto. */
+    private function coincidencia(Collection $grupo, string $nombre): ?object
+    {
+        return $grupo->count() === 1 ? $grupo->first() : $grupo->first(fn ($item) => $item->nombre === $nombre);
     }
 
     /** @return array<int, array<string, ?string>> Filas con datos, por número de fila del Excel. */
@@ -148,7 +163,13 @@ final class ImportarPersonas
             $lector->setReadDataOnly(true);
             $libro = $lector->load($ruta);
 
-            return $libro->getSheetByName('Personas') ?? $libro->getSheet(0);
+            foreach ($libro->getWorksheetIterator() as $hoja) {
+                if (ColumnasPersona::clave($hoja->getTitle()) === 'personas') {
+                    return $hoja;
+                }
+            }
+
+            return $libro->getSheet(0);
         } catch (Throwable) {
             $this->rechazar('No se pudo leer el archivo. Guárdalo como Excel (.xlsx) y súbelo de nuevo.');
         }
@@ -183,7 +204,7 @@ final class ImportarPersonas
 
         return match (true) {
             $texto === '' => null,
-            $campo === 'sistema_salud' => mb_strtoupper($texto),
+            $campo === 'sistema_salud' => Str::upper(Str::ascii($texto)),
             default => $texto,
         };
     }
