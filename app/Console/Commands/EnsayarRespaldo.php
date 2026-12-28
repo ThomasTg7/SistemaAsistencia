@@ -11,7 +11,7 @@ use Throwable;
 final class EnsayarRespaldo extends Command
 {
     protected $signature = 'respaldos:ensayar
-        {archivo : Ruta del ZIP cifrado}
+        {archivo : Ruta del ZIP de respaldo}
         {--mysql : Crear una base temporal en el servidor de ensayo configurado}
         {--salida= : Conservar el resultado en una carpeta privada nueva}';
 

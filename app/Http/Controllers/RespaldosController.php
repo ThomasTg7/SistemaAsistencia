@@ -22,7 +22,6 @@ final class RespaldosController extends Controller
             ...$this->respaldos->estado(),
             'historial' => Respaldo::latest('id')->paginate(15),
             'retencion' => $this->respaldos->retencion(),
-            'claveDisponible' => ArchivoRespaldo::claveDisponible(),
         ]);
     }
 
@@ -52,7 +51,7 @@ final class RespaldosController extends Controller
         return to_route('respaldos.index')->with('estado_respaldo', 'Conservación actualizada.');
     }
 
-    public function descargar(Request $request, Respaldo $respaldo): StreamedResponse|RedirectResponse
+    public function descargar(Request $request, Respaldo $respaldo, ArchivoRespaldo $archivo): StreamedResponse|RedirectResponse
     {
         abort_unless($respaldo->estado === Respaldo::VERIFICADO, 404);
 
@@ -62,6 +61,7 @@ final class RespaldosController extends Controller
 
         try {
             $flujo = $this->respaldos->abrir($respaldo);
+            $flujo = $archivo->paraDescarga($flujo);
         } catch (FalloRespaldo $e) {
             return to_route('respaldos.index')->withErrors(['respaldo' => $e->getMessage()]);
         }
@@ -75,7 +75,7 @@ final class RespaldosController extends Controller
             }
         }, $respaldo->archivo, [
             'Content-Type' => 'application/zip',
-            'Content-Length' => (string) $respaldo->bytes,
+            'Content-Length' => (string) fstat($flujo)['size'],
             'Cache-Control' => 'no-store, private',
         ]);
     }

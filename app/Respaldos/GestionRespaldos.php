@@ -113,9 +113,6 @@ final class GestionRespaldos
         }
         $alertas = [];
 
-        if (! ArchivoRespaldo::claveDisponible()) {
-            $alertas[] = 'Configura la clave de cifrado para activar los respaldos.';
-        }
         if (! config('respaldos.disco_replica')) {
             $alertas[] = 'Falta configurar una réplica privada fuera del servidor.';
         } elseif ($ultima && config('respaldos.disco_replica') !== $ultima->disco_replica) {
@@ -130,7 +127,7 @@ final class GestionRespaldos
             } elseif ($verificarArchivos) {
                 try {
                     fclose($this->abrir($ultima));
-                    $this->archivo->verificarClave($ruta);
+                    $this->archivo->verificarInventario($ruta);
                     if ($ultima->disco_replica) {
                         $this->verificarReplica($ultima);
                     }
@@ -163,9 +160,6 @@ final class GestionRespaldos
 
         try {
             $this->prepararDirectorio($raiz, $temporal);
-            if (! ArchivoRespaldo::claveDisponible()) {
-                throw new FalloRespaldo('Configura RESPALDOS_CLAVE para cifrar y comprobar las copias.');
-            }
             $inventario = $this->base->copiar($temporal);
             $comprimido = $this->archivo->preparar($temporal, $inventario);
             $registro->update([

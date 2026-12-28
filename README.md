@@ -6,7 +6,7 @@ Aplicación de asistencia para un contratista con varias empresas. Usa la hora d
 
 Si ya hay datos, sigue la [guía de actualización](docs/despliegue-etapa-1.md). Los pasos siguientes corresponden a una **instalación vacía**.
 
-1. Instala PHP compatible con `composer.lock`, Composer y las extensiones necesarias para la base, GD, XML, mbstring y ZIP con AES. Ejecuta `composer install` y `composer check-platform-reqs`. Los scripts y estilos de asistencia se sirven desde `public`.
+1. Instala PHP compatible con `composer.lock`, Composer y las extensiones necesarias para la base, GD, XML, mbstring y ZIP. Ejecuta `composer install` y `composer check-platform-reqs`. Los scripts y estilos de asistencia se sirven desde `public`.
 2. En un directorio nuevo, crea el archivo privado `.env` a partir de `.env.example`. Configura `APP_URL`, una base vacía MySQL o MariaDB, el almacenamiento, `SESSION_DRIVER=file` y `MAIL_MAILER=array`. Mantén `AUTH_RECUPERACION_CORREO=false`. En local usa `APP_ENV=local`. Revisa las variables heredadas y la caché de configuración antes de usar Artisan.
 3. Genera `APP_KEY` una sola vez con `php artisan key:generate`. Confirma el destino de base y ejecuta `php artisan migrate`. Se crean los roles Administración y Coordinador. La aplicación real se instala sin datos de demostración.
 4. En una terminal privada ejecuta `php artisan usuario:crear responsable "Nombre de la persona" --rol=admin`. Escribe la contraseña cuando se solicite. Cada integrante del equipo debe tener una cuenta individual.
@@ -20,7 +20,7 @@ Para una demostración independiente en local se puede usar `.env.local.example`
 - **Coordinador** abre Marcar desde Inicio y elige ingreso, salida o extra. Si la cámara falla, puede escribir el RUT. Ante **Sin confirmar**, consulta el resultado antes de repetir. No se guardan marcas sin conexión.
 - **Personas** permite importar un Excel, revisar conflictos, completar reingresos por separado e imprimir credenciales. Revisa cuántas personas están seleccionadas antes de confirmar un lote. Las jornadas sin salida generan un aviso al dar de baja. Los traslados requieren cerrarlas.
 - **Historial** permite filtrar por fechas, mes, año y temporada, descargar Excel y revisar correcciones según el permiso. Empezar otra temporada conserva los registros anteriores. Una empresa renombrada también se muestra con el nombre actualizado en las consultas históricas.
-- **Más → Actividad** permite investigar cambios. **Más → Respaldos** muestra el resultado de las copias y permite crearlas o descargarlas. Consulta la [guía de respaldos](docs/respaldos.md) para activar el cifrado, configurar una réplica y ensayar la restauración.
+- **Más → Actividad** permite investigar cambios. **Más → Respaldos** muestra el resultado de las copias y permite crearlas o descargarlas. Consulta la [guía de respaldos](docs/respaldos.md) para configurar una réplica y ensayar la restauración.
 
 ## Reiniciar la operación
 

@@ -11,7 +11,7 @@ final class CrearRespaldo extends Command
 {
     protected $signature = 'respaldos:crear {--programado : Registrar la ejecución diaria del planificador}';
 
-    protected $description = 'Crea y comprueba una copia cifrada';
+    protected $description = 'Crea y comprueba una copia ZIP';
 
     public function handle(GestionRespaldos $respaldos): int
     {

@@ -47,7 +47,7 @@ class RespaldosTest extends TestCase
         mkdir($this->temporal.'/identidad', 0700);
         mkdir($this->temporal.'/replica', 0700);
         config([
-            'respaldos.clave' => str_repeat('ab', 32),
+            'respaldos.clave' => null,
             'respaldos.directorio' => $this->temporal.'/copias',
             'respaldos.identidad' => $this->temporal.'/identidad',
             'respaldos.bloqueo' => $this->temporal.'/respaldos.lock',
@@ -78,7 +78,7 @@ class RespaldosTest extends TestCase
         }
     }
 
-    public function test_copia_cifrada_y_replica_permiten_restaurar_una_jornada_sin_revertir_datos_actuales(): void
+    public function test_copia_zip_y_replica_permiten_restaurar_una_jornada_sin_revertir_datos_actuales(): void
     {
         $admin = $this->crearUsuario();
         $admin->forceFill(['remember_token' => 'token-recordarme-prueba'])->save();
@@ -104,8 +104,10 @@ class RespaldosTest extends TestCase
 
         $zip = new ZipArchive;
         $this->assertTrue($zip->open($archivo));
-        $this->assertSame(ZipArchive::EM_AES_256, $zip->statName('manifiesto.json')['encryption_method']);
-        $this->assertFalse(@$zip->getFromName('manifiesto.json'));
+        for ($i = 0; $i < $zip->numFiles; $i++) {
+            $this->assertSame(ZipArchive::EM_NONE, $zip->statIndex($i)['encryption_method']);
+            $this->assertNotFalse($zip->getFromIndex($i));
+        }
         $zip->close();
 
         $empresa->update(['nombre' => 'Nombre cambiado tras copia']);
@@ -173,7 +175,7 @@ class RespaldosTest extends TestCase
         $this->assertSame(0, $codigo, Artisan::output());
     }
 
-    public function test_la_replica_alterada_y_la_clave_erronea_se_detectan(): void
+    public function test_la_replica_alterada_se_detecta(): void
     {
         $respaldo = $this->respaldos->crear(programado: true);
         $this->assertSame(Respaldo::VERIFICADO, $respaldo->estado, $respaldo->motivo ?? '');
@@ -181,11 +183,6 @@ class RespaldosTest extends TestCase
         file_put_contents($replica, 'alterado', FILE_APPEND);
         $this->assertContains('La réplica externa no coincide con el respaldo local.',
             $this->respaldos->estado(verificarArchivos: true)['alertas']);
-
-        config(['respaldos.clave' => str_repeat('12', 32)]);
-        $this->expectException(FalloRespaldo::class);
-        $this->expectExceptionMessage('La clave no permite leer el inventario cifrado.');
-        app(ArchivoRespaldo::class)->verificar($this->respaldos->rutaLocal($respaldo));
     }
 
     public function test_solo_administracion_descarga_reconfirmando_la_contrasena(): void
@@ -209,14 +206,34 @@ class RespaldosTest extends TestCase
         $this->assertDatabaseHas('actividad', ['accion' => 'respaldos.descargado', 'usuario' => $admin->usuario]);
     }
 
-    public function test_sin_clave_el_intento_falla_y_la_pantalla_indica_como_activarlo(): void
+    public function test_descarga_anterior_se_abre_sin_clave_y_conserva_el_original(): void
     {
+        $admin = $this->crearUsuario();
+        $copia = $this->respaldos->crear();
+        $ruta = $this->respaldos->rutaLocal($copia);
+        $zip = new ZipArchive;
+        $this->assertTrue($zip->open($ruta));
+        $clave = str_repeat('ab', 32);
+        for ($i = 0; $i < $zip->numFiles; $i++) {
+            $this->assertTrue($zip->setEncryptionIndex($i, ZipArchive::EM_AES_256, $clave));
+        }
+        $this->assertTrue($zip->close());
+        clearstatcache();
+        $copia->update(['sha256' => hash_file('sha256', $ruta), 'bytes' => filesize($ruta)]);
+        config(['respaldos.clave' => $clave]);
+        $descarga = $this->actingAs($admin)->post(route('respaldos.descargar', $copia),
+            ['current_password' => 'clave-de-prueba'])->assertDownload();
+        $archivo = $this->temporal.'/descarga.zip';
+        file_put_contents($archivo, $descarga->streamedContent());
+        $this->assertSame((int) $descarga->headers->get('Content-Length'), filesize($archivo));
+        $this->assertSame($copia->sha256, hash_file('sha256', $ruta));
+        $this->assertSame([], glob(dirname($ruta).'/.descarga-*'));
+        $lector = app(ArchivoRespaldo::class);
+        $esperado = $lector->verificar($ruta);
         config(['respaldos.clave' => null]);
-        $this->actingAs($this->crearUsuario())->get(route('respaldos.index'))
-            ->assertOk()->assertSee('Configura la clave de cifrado')->assertDontSee('Crear ahora');
-        $this->artisan('respaldos:crear')->assertFailed();
-        $this->assertDatabaseHas('respaldos', ['estado' => Respaldo::FALLIDO]);
-        $this->assertSame([], glob($this->temporal.'/copias/*.zip'));
+        $this->assertSame($esperado, $lector->verificar($archivo));
+        $this->expectException(FalloRespaldo::class);
+        $lector->verificar($ruta);
     }
 
     private function prepararBaseAislada(): void

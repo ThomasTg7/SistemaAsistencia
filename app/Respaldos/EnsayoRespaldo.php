@@ -27,7 +27,7 @@ final class EnsayoRespaldo
         ?Closure $comprobar = null,
     ): array {
         if (! is_file($archivo) || ! is_readable($archivo)) {
-            throw new FalloRespaldo('Indica un archivo cifrado de respaldo que se pueda leer.');
+            throw new FalloRespaldo('Indica un archivo de respaldo que se pueda leer.');
         }
         $inicio = hrtime(true);
         $original = DB::getDefaultConnection();

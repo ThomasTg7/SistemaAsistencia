@@ -14,12 +14,10 @@
 
     <div class="tope">
         <h1>Respaldos</h1>
-        @if ($claveDisponible)
-            <form method="POST" action="{{ route('respaldos.crear') }}">
-                @csrf
-                <button class="b" type="submit">Crear ahora</button>
-            </form>
-        @endif
+        <form method="POST" action="{{ route('respaldos.crear') }}">
+            @csrf
+            <button class="b" type="submit">Crear ahora</button>
+        </form>
     </div>
 
     @if (session('estado_respaldo'))
@@ -88,7 +86,8 @@
                                     Confirma tu contraseña
                                     <input type="password" name="current_password" required autocomplete="current-password">
                                 </label>
-                                <button class="b claro" type="submit">Descargar ZIP cifrado</button>
+                                <p class="suave">El ZIP se abre sin contraseña. Guárdalo en un lugar privado.</p>
+                                <button class="b claro" type="submit">Descargar ZIP</button>
                             </form>
                         </details>
                     @endif

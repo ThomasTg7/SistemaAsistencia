@@ -11,16 +11,11 @@ final class ArchivoRespaldo
 
     public function __construct(private Filesystem $archivos) {}
 
-    public static function claveDisponible(): bool
-    {
-        $clave = config('respaldos.clave');
-
-        return is_string($clave) && preg_match('/\A[a-f0-9]{64}\z/i', $clave) === 1;
-    }
-
     public function preparar(string $directorio, array $inventario): string
     {
-        $clave = $this->clave();
+        if (! class_exists(ZipArchive::class)) {
+            throw new FalloRespaldo('La extensión ZIP de PHP no está disponible.');
+        }
         $this->copiarIdentidad($directorio, $inventario['logo']);
         $manifiesto = ['version' => 1, ...$inventario, 'archivos' => []];
         foreach (['tablas', 'identidad'] as $carpeta) {
@@ -34,30 +29,33 @@ final class ArchivoRespaldo
             }
         }
 
+        return $this->escribirZip($directorio, $manifiesto);
+    }
+
+    private function escribirZip(string $directorio, array $manifiesto): string
+    {
         $destino = "$directorio/copia.zip";
         $zip = new ZipArchive;
         if ($zip->open($destino, ZipArchive::CREATE | ZipArchive::EXCL) !== true) {
-            throw new FalloRespaldo('No se pudo abrir el archivo cifrado.');
+            throw new FalloRespaldo('No se pudo abrir el archivo ZIP.');
         }
 
         try {
             if (! $zip->addFromString(self::MANIFIESTO, json_encode($manifiesto, JSON_THROW_ON_ERROR))) {
                 throw new FalloRespaldo('No se pudo escribir el inventario del respaldo.');
             }
-            $this->cifrar($zip, self::MANIFIESTO, $clave);
 
             foreach ($manifiesto['archivos'] as $nombre => $info) {
                 if (! $zip->addFile("$directorio/$nombre", $nombre)) {
                     throw new FalloRespaldo('No se pudo incorporar un archivo a la copia.');
                 }
-                $this->cifrar($zip, $nombre, $clave);
             }
         } finally {
             $cerrado = @$zip->close();
         }
 
         if (! $cerrado) {
-            throw new FalloRespaldo('No se pudo completar el archivo cifrado. Comprueba el espacio disponible.');
+            throw new FalloRespaldo('No se pudo completar el archivo ZIP. Comprueba el espacio disponible.');
         }
 
         $this->verificar($destino);
@@ -67,21 +65,20 @@ final class ArchivoRespaldo
 
     public function verificar(string $archivo, ?string $destino = null): array
     {
-        $clave = $this->clave();
         $zip = new ZipArchive;
         if ($zip->open($archivo, ZipArchive::RDONLY | ZipArchive::CHECKCONS) !== true) {
             throw new FalloRespaldo('El archivo de respaldo es ilegible o está incompleto.');
         }
 
         try {
-            $zip->setPassword($clave);
             $manifiesto = $this->leerManifiesto($zip);
+            $metodo = $zip->statName(self::MANIFIESTO)['encryption_method'];
             foreach ($manifiesto['archivos'] as $nombre => $info) {
                 $this->validarRuta($nombre);
                 $stat = $zip->statName($nombre);
-                if (($stat['encryption_method'] ?? null) !== ZipArchive::EM_AES_256
+                if (($stat['encryption_method'] ?? null) !== $metodo
                     || ($stat['size'] ?? null) !== ($info['bytes'] ?? null)) {
-                    throw new FalloRespaldo('Una entrada no coincide con el inventario cifrado.');
+                    throw new FalloRespaldo('Una entrada no coincide con el inventario.');
                 }
                 $huella = $this->leerEntrada($zip, $nombre, $destino);
                 if (! is_string($info['sha256'] ?? null) || ! hash_equals($info['sha256'], $huella)) {
@@ -95,37 +92,57 @@ final class ArchivoRespaldo
         }
     }
 
-    public function verificarClave(string $archivo): void
+    public function verificarInventario(string $archivo): void
     {
-        $clave = $this->clave();
         $zip = new ZipArchive;
         if ($zip->open($archivo, ZipArchive::RDONLY | ZipArchive::CHECKCONS) !== true) {
             throw new FalloRespaldo('El archivo de respaldo es ilegible o está incompleto.');
         }
         try {
-            $zip->setPassword($clave);
             $this->leerManifiesto($zip);
         } finally {
             $zip->close();
         }
     }
 
-    private function clave(): string
+    // Los ZIP anteriores se convierten solo para la descarga, sin tocar el original.
+    public function paraDescarga($flujo)
     {
-        if (! self::claveDisponible()) {
-            throw new FalloRespaldo('Configura RESPALDOS_CLAVE para cifrar y comprobar las copias.');
+        $ruta = stream_get_meta_data($flujo)['uri'];
+        $zip = new ZipArchive;
+        if ($zip->open($ruta, ZipArchive::RDONLY) !== true) {
+            throw new FalloRespaldo('No se pudo abrir el respaldo.');
         }
-        if (! class_exists(ZipArchive::class) || ! ZipArchive::isEncryptionMethodSupported(ZipArchive::EM_AES_256)) {
-            throw new FalloRespaldo('La extensión ZIP de PHP no admite cifrado AES-256.');
+        $metodo = $zip->statName(self::MANIFIESTO)['encryption_method'] ?? null;
+        $zip->close();
+        if ($metodo === ZipArchive::EM_NONE) {
+            return $flujo;
         }
 
-        return config('respaldos.clave');
-    }
+        $directorio = dirname($ruta).'/.descarga-'.bin2hex(random_bytes(16));
+        if (! mkdir($directorio, 0700)) {
+            throw new FalloRespaldo('No se pudo crear la carpeta temporal.');
+        }
+        try {
+            $inventario = $this->verificar($ruta, $directorio);
+            $nuevo = $this->escribirZip($directorio, $inventario);
+            $salida = tmpfile();
+            $entrada = fopen($nuevo, 'rb');
+            if (! $salida || ! $entrada) {
+                throw new FalloRespaldo('No se pudo preparar la descarga.');
+            }
+            try {
+                if (stream_copy_to_stream($entrada, $salida) !== fstat($entrada)['size'] || ! rewind($salida)) {
+                    throw new FalloRespaldo('No se pudo completar la descarga.');
+                }
+            } finally {
+                fclose($entrada);
+            }
 
-    private function cifrar(ZipArchive $zip, string $nombre, string $clave): void
-    {
-        if (! $zip->setEncryptionName($nombre, ZipArchive::EM_AES_256, $clave)) {
-            throw new FalloRespaldo('No se pudo cifrar una entrada del respaldo.');
+            return $salida;
+        } finally {
+            fclose($flujo);
+            $this->archivos->deleteDirectory($directorio);
         }
     }
 
@@ -156,13 +173,19 @@ final class ArchivoRespaldo
     private function leerManifiesto(ZipArchive $zip): array
     {
         $stat = $zip->statName(self::MANIFIESTO);
-        if (($stat['encryption_method'] ?? null) !== ZipArchive::EM_AES_256 || $stat['size'] > 4 * 1024 * 1024) {
-            throw new FalloRespaldo('El inventario no es legible o no está cifrado.');
+        if (! $stat || $stat['size'] > 4 * 1024 * 1024) {
+            throw new FalloRespaldo('El inventario no es legible.');
+        }
+        if ($stat['encryption_method'] !== ZipArchive::EM_NONE) {
+            $clave = config('respaldos.clave');
+            if (! is_string($clave) || $clave === '' || ! $zip->setPassword($clave)) {
+                throw new FalloRespaldo('Falta la clave de la copia anterior.');
+            }
         }
 
         $contenido = @$zip->getFromName(self::MANIFIESTO);
         if ($contenido === false) {
-            throw new FalloRespaldo('La clave no permite leer el inventario cifrado.');
+            throw new FalloRespaldo('No se pudo leer el inventario del respaldo.');
         }
         $manifiesto = json_decode($contenido, true, flags: JSON_THROW_ON_ERROR);
         if (($manifiesto['version'] ?? null) !== 1 || ! is_array($manifiesto['archivos'] ?? null)
@@ -189,7 +212,7 @@ final class ArchivoRespaldo
     {
         $entrada = @$zip->getStream($nombre);
         if ($entrada === false) {
-            throw new FalloRespaldo('No se pudo descifrar un archivo del respaldo.');
+            throw new FalloRespaldo('No se pudo leer un archivo del respaldo.');
         }
 
         $salida = null;
@@ -205,7 +228,7 @@ final class ArchivoRespaldo
             while (! feof($entrada)) {
                 $bloque = @fread($entrada, 65536);
                 if ($bloque === false || ($bloque === '' && ! feof($entrada))) {
-                    throw new FalloRespaldo('No se pudo comprobar todo el contenido cifrado.');
+                    throw new FalloRespaldo('No se pudo comprobar todo el contenido.');
                 }
                 hash_update($huella, $bloque);
                 if ($salida && @fwrite($salida, $bloque) !== strlen($bloque)) {
