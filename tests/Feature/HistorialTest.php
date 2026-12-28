@@ -6,6 +6,7 @@ use App\Asistencia\OrigenMarca;
 use App\Asistencia\RegistrarMarca;
 use App\Asistencia\TipoMarca;
 use App\Models\Jornada;
+use App\Models\ScheduledReportConfig;
 use App\Models\Trabajador;
 use App\Models\Turno;
 use Carbon\CarbonImmutable;
@@ -150,16 +151,125 @@ class HistorialTest extends TestCase
 
     public function test_correo_diario_lleva_el_excel_y_borra_el_temporal(): void
     {
-        config(['mail.reporte_destino' => 'destino@example.com']);
+        $this->activarCorreo();
         $enviados = [];
         // El adjunto se lee al enviar, antes de que el comando borre el temporal.
         Event::listen(function (MessageSending $e) use (&$enviados) {
-            $enviados[] = [$e->message->getTo()[0]->getAddress(), substr($e->message->getAttachments()[0]->getBody(), 0, 2)];
+            $enviados[] = [$e->message->getTo()[0]->getAddress(), $e->message->getAttachments()[0]->getBody()];
         });
         $this->artisan('app:send-scheduled-report')->assertSuccessful();
 
-        $this->assertSame([['destino@example.com', 'PK']], $enviados);
+        $this->artisan('app:send-scheduled-report')->assertSuccessful();
+        $this->assertCount(1, $enviados);
+        $this->assertSame('destino@example.com', $enviados[0][0]);
+        $archivo = tempnam(sys_get_temp_dir(), 'prueba');
+        try {
+            file_put_contents($archivo, $enviados[0][1]);
+            $zip = new \ZipArchive;
+            $this->assertTrue($zip->open($archivo));
+            $this->assertSame(\ZipArchive::EM_AES_256, $zip->statIndex(0)['encryption_method']);
+            $zip->setPassword('otra-clave-segura');
+            $excel = $zip->getFromName('Asistencia.xlsx');
+            $zip->close();
+            file_put_contents($archivo, $excel);
+            $hoja = IOFactory::load($archivo)->getActiveSheet();
+            $this->assertSame(2, $hoja->getHighestRow());
+            $this->assertSame('2026-12-22 00:58', $hoja->getCell('I2')->getValue());
+        } finally {
+            unlink($archivo);
+        }
         $this->assertSame([], File::glob(storage_path('app/temp/*.xlsx')));
+    }
+
+    private function activarCorreo(): void
+    {
+        $this->post('/configuracion/correo', [
+            'correo' => 'destino@example.com', 'hora' => '06:00', 'activo' => '1',
+            'current_password' => 'clave-de-prueba', 'clave_zip' => 'otra-clave-segura',
+        ])->assertSessionHasNoErrors();
+        $this->assertTrue(ScheduledReportConfig::actual()->activo);
+    }
+
+    public function test_correo_es_privado_y_pausado_por_defecto(): void
+    {
+        $this->get('/configuracion/correo')->assertOk()->assertSee('Envío pausado');
+        $this->artisan('app:send-scheduled-report')->assertSuccessful();
+        $this->assertNotNull($this->jornada->fresh()->reporte_pendiente);
+        $this->post('/configuracion/correo', ['current_password' => 'incorrecta'])->assertSessionHasErrors('current_password');
+        $this->activarCorreo();
+        $this->get('/configuracion/correo')->assertOk()->assertDontSee('otra-clave-segura');
+        $this->assertNotSame('otra-clave-segura', ScheduledReportConfig::actual()->getRawOriginal('clave_zip'));
+        $this->actingAs($this->crearUsuario('coordinador'));
+        $this->get('/configuracion/correo')->assertForbidden();
+        $this->post('/configuracion/correo')->assertForbidden();
+    }
+
+    public function test_correo_respeta_hora_y_solo_reenvia_cambios(): void
+    {
+        $this->activarCorreo();
+        $total = 0;
+        Event::listen(function (MessageSending $e) use (&$total) {
+            $total++;
+        });
+        $ejecutar = function (string $hora) {
+            CarbonImmutable::setTestNow($this->hora($hora));
+            $this->artisan('app:send-scheduled-report')->assertSuccessful();
+        };
+        $ejecutar('2026-12-22 05:59');
+        $this->assertSame(0, $total);
+        $ejecutar('2026-12-22 06:00');
+        $ejecutar('2026-12-23 06:00');
+        $this->assertSame(1, $total);
+        $this->assertNull($this->jornada->fresh()->reporte_pendiente);
+        $this->putJson("/jornadas/{$this->jornada->id}", [
+            'ingreso' => '2026-12-21T17:05', 'salida' => '2026-12-22T01:00', 'extra' => null,
+            'motivo' => 'Error de tipeo', 'password' => 'clave-de-prueba',
+        ])->assertSuccessful();
+        $ejecutar('2026-12-23 09:00');
+        $this->assertSame(1, $total);
+        $ejecutar('2026-12-24 06:01');
+        $this->assertSame(2, $total);
+    }
+
+    public function test_correo_espera_turno_nocturno_y_conserva_cambios_simultaneos(): void
+    {
+        $this->activarCorreo();
+        ScheduledReportConfig::query()->update(['hora' => '00:00']);
+        CarbonImmutable::setTestNow($this->hora('2026-12-22 00:05'));
+        $this->artisan('app:send-scheduled-report')->assertSuccessful();
+        $this->assertNull(ScheduledReportConfig::actual()->ultimo_dia);
+        CarbonImmutable::setTestNow($this->hora('2026-12-22 06:00'));
+        Event::listen(function (MessageSending $e) {
+            $this->jornada->salida_at = $this->hora('2026-12-22 01:00');
+            $this->jornada->save();
+        });
+        $this->artisan('app:send-scheduled-report')->assertSuccessful();
+        $this->assertSame(1, ScheduledReportConfig::actual()->cantidad);
+        $this->assertNotNull($this->jornada->fresh()->reporte_pendiente);
+    }
+
+    public function test_correo_reintenta_rechazo_temporal_y_detiene_envio_incierto(): void
+    {
+        $this->activarCorreo();
+        $intentos = 0;
+        Event::listen(function (MessageSending $e) use (&$intentos) {
+            if (++$intentos === 1) {
+                throw new \Symfony\Component\Mailer\Exception\UnexpectedResponseException('Temporal', 451);
+            }
+            throw new \RuntimeException('Conexión perdida');
+        });
+        $this->artisan('app:send-scheduled-report')->assertFailed();
+        $this->artisan('app:send-scheduled-report')->assertSuccessful();
+        CarbonImmutable::setTestNow($this->hora('2026-12-23 12:16'));
+        $this->artisan('app:send-scheduled-report')->assertFailed();
+        $this->artisan('app:send-scheduled-report')->assertSuccessful();
+        $this->assertSame(2, $intentos);
+        $this->get('/configuracion/correo')->assertOk()->assertSee('Comprobar recepción');
+        $this->post('/configuracion/correo', [
+            'resolver' => 'recibido', 'inicio' => ScheduledReportConfig::actual()->en_proceso['inicio'],
+            'current_password' => 'clave-de-prueba',
+        ])->assertSessionHasNoErrors();
+        $this->assertNull($this->jornada->fresh()->reporte_pendiente);
     }
 
     public function test_corregir_rechaza_horas_futuras(): void

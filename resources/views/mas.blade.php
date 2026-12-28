@@ -13,6 +13,7 @@
     <section>
         <h2>Sistema</h2>
         <a href="{{ route('ajustes') }}"><x-icono nombre="ajustes"/>Configuración<x-icono nombre="despues"/></a>
+        @can('administrar')<a href="{{ route('ajustes.correo') }}"><x-icono nombre="historial"/>Correo de asistencia<x-icono nombre="despues"/></a>@endcan
         <a href="{{ route('respaldos.index') }}"><x-icono nombre="respaldos"/>Respaldos<x-icono nombre="despues"/></a>
         <a href="{{ route('actividad') }}"><x-icono nombre="actividad"/>Registro de actividad<x-icono nombre="despues"/></a>
         <a href="{{ route('ayuda') }}"><x-icono nombre="ayuda"/>Ayuda y primeros pasos<x-icono nombre="despues"/></a>

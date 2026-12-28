@@ -17,6 +17,17 @@ class Jornada extends Model
 {
     protected $table = 'jornadas';
 
+    protected $hidden = ['reporte_pendiente'];
+
+    protected static function booted(): void
+    {
+        static::saving(function (self $jornada) {
+            if ($jornada->isDirty(['ingreso_at', 'salida_at', 'extra_at'])) {
+                $jornada->reporte_pendiente = (string) \Illuminate\Support\Str::uuid();
+            }
+        });
+    }
+
     protected $fillable = ['trabajador_id'];
 
     protected $attributes = [

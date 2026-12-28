@@ -2,51 +2,87 @@
 
 namespace App\Console\Commands;
 
-use App\Asistencia\ReporteAsistencia;
+use App\Asistencia\AdjuntoAsistencia;
 use App\Asistencia\VentanaTurno;
 use App\Mail\ScheduledReportMail;
+use App\Models\Jornada;
+use App\Models\ScheduledReportConfig;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Command;
-use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Mail;
-use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
+use Symfony\Component\Mailer\Exception\UnexpectedResponseException;
 use Throwable;
 
 class SendScheduledReport extends Command
 {
     protected $signature = 'app:send-scheduled-report';
 
-    protected $description = 'Envía por correo el Excel completo de asistencia.';
+    protected $description = 'Envía solo las jornadas pendientes a la hora configurada';
 
-    public function handle(ReporteAsistencia $reporte): int
+    public function handle(AdjuntoAsistencia $adjunto): int
     {
-        $destino = config('mail.reporte_destino');
-        if (! filter_var($destino, FILTER_VALIDATE_EMAIL)) {
-            $this->error('REPORTE_DESTINO no es un correo válido.');
+        return (int) Cache::lock('correo-asistencia', 900)->get(function () use ($adjunto) {
+            $config = ScheduledReportConfig::actual();
+            $ahora = CarbonImmutable::now(VentanaTurno::ZONA);
+            $dia = $ahora->toDateString();
+            if (! $config->activo || $config->en_proceso || $config->ultimo_dia === $dia
+                || $config->hora > $ahora->format('H:i')
+                || ($config->error && (! $config->reintentar_at || $config->reintentar_at > $ahora))) {
+                return self::SUCCESS;
+            }
 
-            return self::FAILURE;
-        }
+            $pendientes = Jornada::whereNotNull('reporte_pendiente')->where('fecha', '<', $dia);
+            // Esperar al cierre del último turno nocturno de la fecha anterior.
+            if ((clone $pendientes)->where('cierra_at', '>=', $ahora->utc()->startOfMinute()->toDateTimeString())->exists()) {
+                return self::SUCCESS;
+            }
+            $filas = $pendientes->with(['empresa', 'turno', 'trabajador'])->withCount('correcciones')
+                ->orderBy('fecha')->orderBy('id')->get();
+            if ($filas->isEmpty()) {
+                $config->ultimo_dia = $dia;
+                $config->limpiarError();
+                $config->save();
 
-        ini_set('memory_limit', '512M');
-        $carpeta = storage_path('app/temp');
-        $archivo = $carpeta.'/reporte_'.uniqid().'.xlsx';
+                return self::SUCCESS;
+            }
 
-        try {
-            File::ensureDirectoryExists($carpeta);
-            (new Xlsx($reporte->excel()))->save($archivo);
-            $fecha = CarbonImmutable::now(VentanaTurno::ZONA)->toDateString();
-            Mail::to($destino)->send(new ScheduledReportMail($archivo, "Reporte_Asistencia_Completo_{$fecha}.xlsx"));
-        } catch (Throwable $e) {
-            report($e);
-            $this->error('No se pudo enviar el reporte. Revisa el log.');
+            try {
+                if (! app()->environment('testing') && config('mail.default') !== 'smtp') {
+                    throw new \RuntimeException;
+                }
+                $zip = $adjunto->generar($filas, $ahora, $config->clave_zip);
+            } catch (Throwable) {
+                $config->error = 'No se pudo preparar el adjunto. Revisa la clave y el servicio de correo.';
+                $config->reintentar_at = null;
+                $config->save();
 
-            return self::FAILURE;
-        } finally {
-            File::delete($archivo);
-        }
+                return self::FAILURE;
+            }
+            // Persistir antes de contactar con SMTP. Una interrupción exige revisar el envío.
+            $config->en_proceso = ['inicio' => $ahora->toIso8601String(), 'versiones' => $filas->pluck('reporte_pendiente')->all()];
+            $config->save();
+            try {
+                $envio = Mail::to($config->correo)->send(new ScheduledReportMail($zip, $dia, $filas->count()));
+                if (! $envio) {
+                    return self::FAILURE;
+                }
+            } catch (UnexpectedResponseException $e) {
+                if ($e->getCode() >= 400 && $e->getCode() < 600) {
+                    $config->en_proceso = null;
+                    $config->intentos++;
+                    $config->error = 'El servidor rechazó el envío. Revisa la dirección y el servicio de correo.';
+                    $config->reintentar_at = $e->getCode() < 500 && $config->intentos < 3 ? $ahora->addMinutes(15) : null;
+                    $config->save();
+                }
 
-        $this->info('Reporte enviado.');
+                return self::FAILURE;
+            } catch (Throwable) {
+                return self::FAILURE;
+            }
+            $config->confirmar();
 
-        return self::SUCCESS;
+            return self::SUCCESS;
+        });
     }
 }

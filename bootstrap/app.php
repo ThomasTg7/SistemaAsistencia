@@ -18,5 +18,5 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->appendToPriorityList(StartSession::class, ValidarSesion::class);
     })
     ->withExceptions(function (Exceptions $exceptions) {
-        $exceptions->dontFlash(['current_password', 'password', 'password_confirmation', 'new_password', 'new_password_confirmation', 'token']);
+        $exceptions->dontFlash(['current_password', 'password', 'password_confirmation', 'new_password', 'new_password_confirmation', 'token', 'clave_zip']);
     })->create();

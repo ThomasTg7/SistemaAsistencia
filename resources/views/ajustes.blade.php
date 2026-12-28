@@ -7,6 +7,7 @@
     <div class="tope"><h1>Configuración</h1></div>
     @if(session('aviso'))<p class="accesos-estado" role="status">{{ session('aviso') }}</p>@endif
     @include('accesos.mensajes')
+    <a class="enlace" href="{{ route('ajustes.correo') }}">Configurar correo de asistencia y hora de envío</a>
     <form class="accesos-form" method="POST" action="{{ route('ajustes.guardar') }}" enctype="multipart/form-data">
         @csrf
         <div class="accesos-cuadricula">

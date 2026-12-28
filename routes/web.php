@@ -22,6 +22,8 @@ Route::middleware('auth')->group(function () {
     Route::get('/inicio', [InicioController::class, 'index'])->name('inicio');
     Route::get('/ayuda', [ConfiguracionController::class, 'ayuda'])->name('ayuda');
     Route::middleware('can:administrar')->group(function () {
+        Route::get('/configuracion/correo', [\App\Http\Controllers\ReporteCorreoController::class, 'index'])->name('ajustes.correo');
+        Route::post('/configuracion/correo', [\App\Http\Controllers\ReporteCorreoController::class, 'guardar'])->middleware('throttle:5,1')->name('ajustes.correo.guardar');
         Route::view('/mas', 'mas')->name('mas');
         Route::view('/configuracion', 'ajustes')->name('ajustes');
         Route::post('/configuracion', [ConfiguracionController::class, 'guardar'])->name('ajustes.guardar');
