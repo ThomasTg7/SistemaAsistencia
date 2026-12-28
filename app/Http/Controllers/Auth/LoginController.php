@@ -3,13 +3,19 @@
 namespace App\Http\Controllers\Auth;
 
 use App\Http\Controllers\Controller;
-use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Auth;
-use Illuminate\Http\RedirectResponse;
-use Illuminate\View\View;
+use App\Models\Ajustes;
 use App\Models\Usuario;
+use App\Support\AccesoCuenta;
+use App\Support\Actividad;
+use App\Support\AdministracionAccesos;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Validation\Rules\Password;
+use Illuminate\Support\Str;
+use Illuminate\Support\Timebox;
+use Illuminate\Validation\ValidationException;
+use Illuminate\View\View;
 
 class LoginController extends Controller
 {
@@ -18,30 +24,47 @@ class LoginController extends Controller
         return view('Auth.login');
     }
 
-    public function login(Request $request): RedirectResponse
+    public function login(Request $request, Timebox $timebox): RedirectResponse
     {
         $credenciales = $request->validate([
-            'usuario' => 'required|string',
-            'password' => 'required|string',
-            'remember' => 'nullable|boolean'  // ✅ Validar el campo remember
+            'usuario' => ['required', 'string', 'max:50'],
+            'password' => ['required', 'string', 'max:4096'],
+            'remember' => ['nullable', 'boolean'],
         ]);
 
-        $usuario = Usuario::where('usuario', $credenciales['usuario'])->first();
+        $recordar = Ajustes::actual()->recordarme && $request->boolean('remember');
+        $cuenta = $timebox->call(function (Timebox $timebox) use ($credenciales, $recordar) {
+            $cuenta = DB::transaction(function () use ($credenciales, $recordar) {
+                $cuenta = Usuario::whereKey($credenciales['usuario'])->lockForUpdate()->first();
+                if (! $cuenta?->activo || ! Hash::check($credenciales['password'], $cuenta->password)) {
+                    return null;
+                }
+                if ($cuenta->requiere_cambio_clave) {
+                    if ($cuenta->clave_temporal_usada_at || ! $cuenta->clave_temporal_vence_at?->isFuture()) {
+                        return null;
+                    }
+                    $cuenta->clave_temporal_usada_at = now();
+                } elseif ($recordar && ! $cuenta->getRememberToken()) {
+                    $cuenta->setRememberToken(Str::random(60));
+                }
+                $cuenta->ultimo_ingreso_at = now();
+                $cuenta->save();
 
-        if ($usuario && Hash::check($credenciales['password'], $usuario->password)) {
-            
-            // ✅ Verificar si el usuario marcó "Recordarme"
-            $remember = $request->boolean('remember');
-            
-            // ✅ Si marcó "Recordarme", configurar duración de 7 días
-            if ($remember) {
-                Auth::setRememberDuration(10080); // 10,080 minutos = 7 días
+                return $cuenta;
+            }, attempts: 3);
+            if ($cuenta) {
+                $timebox->returnEarly();
             }
-            
-            // Iniciar sesión con el valor de remember
-            Auth::login($usuario, $remember);
-            
-            return redirect()->intended(route('inicio'));
+
+            return $cuenta;
+        }, 200000);
+
+        if ($cuenta) {
+            AccesoCuenta::iniciar($request, $cuenta, $recordar && ! $cuenta->requiere_cambio_clave);
+
+            return $cuenta->requiere_cambio_clave
+                ? redirect()->route('cuenta')
+                : redirect()->intended(route('inicio'));
         }
 
         return back()->withErrors([
@@ -51,61 +74,41 @@ class LoginController extends Controller
 
     public function logout(Request $request): RedirectResponse
     {
-        Auth::logout();
-        $request->session()->invalidate();
-        $request->session()->regenerateToken();
+        AccesoCuenta::cerrar($request, revocarRecordatorio: true);
+
         return redirect()->route('login');
     }
 
-    public function changePassword(Request $request)
+    public function changePassword(Request $request): RedirectResponse
     {
-        $currentUser = Auth::user();
-        $targetUsername = $request->input('target_usuario');
-
-        // ✅ CORREGIDO: Determinar si se necesita contraseña actual
-        $isChangingOwnPassword = empty($targetUsername) || $targetUsername === $currentUser->usuario;
-
-        // ✅ Validación dinámica según el caso
-        $rules = [
-            'new_password' => ['required', 'string', 'confirmed', Password::min(8)],
-            'target_usuario' => 'nullable|string|exists:usuarios,usuario',
-        ];
-
-        // Solo requerir contraseña actual si está cambiando su propia contraseña
-        if ($isChangingOwnPassword) {
-            $rules['current_password'] = 'required|string';
-        }
-
-        $request->validate($rules);
-
-        // Si es admin y seleccionó un usuario diferente al suyo
-        if ($currentUser->isAdmin() && !$isChangingOwnPassword) {
-            // Cambiar contraseña de otro usuario (solo admin)
-            $targetUser = Usuario::where('usuario', $targetUsername)->firstOrFail();
-            
-            $targetUser->password = Hash::make($request->new_password);
-            $targetUser->save();
-
-            return response()->json([
-                'success' => true, 
-                'message' => "¡Contraseña de {$targetUser->nombre} actualizada con éxito!"
-            ]);
-        }
-
-        // Cambiar su propia contraseña (requiere verificación)
-        if (!Hash::check($request->current_password, $currentUser->password)) {
-            return response()->json([
-                'success' => false, 
-                'message' => 'La contraseña actual es incorrecta.'
-            ], 422);
-        }
-
-        $currentUser->password = Hash::make($request->new_password);
-        $currentUser->save();
-
-        return response()->json([
-            'success' => true, 
-            'message' => '¡Contraseña actualizada con éxito!'
+        $datos = $request->validate([
+            'current_password' => ['required', 'string', 'max:4096'],
+            'new_password' => AdministracionAccesos::claveNueva(),
+            'target_usuario' => ['prohibited'],
+        ], [
+            'new_password.confirmed' => 'Las contraseñas no coinciden.',
+            'new_password.min' => 'La contraseña debe tener al menos 8 caracteres.',
         ]);
+
+        $cuenta = DB::transaction(function () use ($request, $datos): Usuario {
+            $cuenta = Usuario::whereKey($request->user()->usuario)->lockForUpdate()->firstOrFail();
+            abort_unless($cuenta->activo && $cuenta->version_sesion === $request->session()->get(AccesoCuenta::VERSION), 403);
+            if (! Hash::check($datos['current_password'], $cuenta->password)) {
+                throw ValidationException::withMessages(['current_password' => 'La contraseña actual es incorrecta.']);
+            }
+            if (Hash::check($datos['new_password'], $cuenta->password)) {
+                throw ValidationException::withMessages(['new_password' => 'Elige una contraseña distinta de la actual.']);
+            }
+
+            AccesoCuenta::cambiarClave($cuenta, $datos['new_password']);
+            Actividad::registrar('usuario.cambiar_clave', $cuenta);
+
+            return $cuenta;
+        }, attempts: 3);
+
+        AccesoCuenta::cerrar($request);
+        AccesoCuenta::iniciar($request, $cuenta, false);
+
+        return redirect()->route('cuenta')->with('estado', 'Contraseña actualizada.');
     }
 }

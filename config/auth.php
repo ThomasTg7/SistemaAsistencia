@@ -18,6 +18,8 @@ return [
         'passwords' => env('AUTH_PASSWORD_BROKER', 'users'),
     ],
 
+    'recuperacion_correo' => env('AUTH_RECUPERACION_CORREO', false),
+
     /*
     |--------------------------------------------------------------------------
     | Authentication Guards

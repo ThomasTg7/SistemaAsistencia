@@ -2,6 +2,7 @@
 
 namespace App\Asistencia;
 
+use App\Models\Empresa;
 use App\Models\Jornada;
 use App\Models\Trabajador;
 use App\Support\Rut;
@@ -24,21 +25,38 @@ final class RegistrarMarca
         ?string $usuario = null,
         ?string $fechaForzada = null,
         ?string $motivo = null,
+        ?string $operacion = null,
     ): ResultadoMarca {
         $momento = $momento->setTimezone(VentanaTurno::ZONA);
 
-        return DB::transaction(function () use ($rut, $tipo, $momento, $origen, $usuario, $fechaForzada, $motivo) {
+        return DB::transaction(function () use ($rut, $tipo, $momento, $origen, $usuario, $fechaForzada, $motivo, $operacion) {
             // El bloqueo pone en fila dos lecturas simultáneas de la misma persona.
-            $trabajador = Trabajador::where('rut', Rut::normalizar($rut))->lockForUpdate()->first()
+            $trabajador = Trabajador::select(Trabajador::CAMPOS_OPERATIVOS)->where('rut', Rut::normalizar($rut))->lockForUpdate()->first()
                 ?? throw new MarcaRechazada('Trabajador no encontrado.');
 
-            if (! $trabajador->empresa->is_active) {
+            // Las bajas toman estos mismos bloqueos antes de consultar las jornadas.
+            $empresa = Empresa::whereKey($trabajador->empresa_id)->sharedLock()->firstOrFail();
+            $operativa = $trabajador->activo && $empresa->is_active;
+            $manual = $origen === OrigenMarca::Manual;
+            if (! $manual && ! $empresa->is_active) {
                 throw new MarcaRechazada('La empresa está desactivada.');
+            }
+            if (! $manual && ! $trabajador->activo) {
+                throw new MarcaRechazada('El trabajador está inactivo.');
             }
 
             $jornada = $fechaForzada === null
-                ? $this->elegirJornada($trabajador, $tipo, $momento)
+                ? $this->elegirJornada($trabajador, $tipo, $momento, $manual)
                 : $this->jornadaForzada($trabajador, $momento, $fechaForzada, $motivo);
+
+            if ($manual && $jornada->empresa_id !== $empresa->id) {
+                Empresa::whereKey($jornada->empresa_id)->sharedLock()->firstOrFail();
+                $operativa = false;
+            }
+            if (! $operativa && $tipo === TipoMarca::Ingreso
+                && CarbonImmutable::now(VentanaTurno::ZONA)->startOfMinute() <= $jornada->cierra_at) {
+                throw new MarcaRechazada('Solo puedes regularizar jornadas cuya ventana ya cerró.');
+            }
 
             $salidaAutomatica = $this->aplicar($jornada, $tipo, $momento);
 
@@ -50,18 +68,22 @@ final class RegistrarMarca
             if ($salidaAutomatica) {
                 $this->guardarMarca($jornada, TipoMarca::Salida, $jornada->salida_at, OrigenMarca::Automatica, null);
             }
-            $this->guardarMarca($jornada, $tipo, $momento, $origen, $usuario);
+            $this->guardarMarca($jornada, $tipo, $momento, $origen, $usuario, $operacion);
+            if ($origen === OrigenMarca::Manual) {
+                \App\Support\Actividad::registrar('Marca extraordinaria', $jornada, ['tipo' => $tipo->value]);
+            }
+            $jornada->setRelation('trabajador', $trabajador);
 
             return new ResultadoMarca($jornada, $tipo, $salidaAutomatica, $this->mensaje($jornada, $tipo, $momento, $salidaAutomatica));
-        });
+        }, 3);
     }
 
-    private function elegirJornada(Trabajador $trabajador, TipoMarca $tipo, CarbonImmutable $momento): Jornada
+    private function elegirJornada(Trabajador $trabajador, TipoMarca $tipo, CarbonImmutable $momento, bool $manual): Jornada
     {
         $posibles = collect([$momento->subDay(), $momento])
-            ->map(fn (CarbonImmutable $dia) => $this->jornadaDe($trabajador, $dia->toDateString()))
+            ->map(fn (CarbonImmutable $dia) => $this->jornadaDe($trabajador, $dia->toDateString(), $manual))
             // Un turno que empieza a medianoche abre su ventana el día anterior.
-            ->push($this->jornadaAbiertaDe($trabajador, $momento->addDay()->toDateString(), $momento))
+            ->push($this->jornadaAbiertaDe($trabajador, $momento->addDay()->toDateString(), $momento, $manual))
             ->filter()
             ->values();
 
@@ -87,9 +109,9 @@ final class RegistrarMarca
             );
     }
 
-    private function jornadaAbiertaDe(Trabajador $trabajador, string $fecha, CarbonImmutable $momento): ?Jornada
+    private function jornadaAbiertaDe(Trabajador $trabajador, string $fecha, CarbonImmutable $momento, bool $manual): ?Jornada
     {
-        $jornada = $this->jornadaDe($trabajador, $fecha);
+        $jornada = $this->jornadaDe($trabajador, $fecha, $manual);
 
         return $jornada?->horario()->ventanaTotal()->contiene($momento) ? $jornada : null;
     }
@@ -100,22 +122,32 @@ final class RegistrarMarca
             throw new MarcaRechazada('Escribe un motivo.');
         }
 
-        $jornada = $this->jornadaDe($trabajador, $fecha)
-            ?? throw new MarcaRechazada('Trabajador sin turno asignado.');
+        $jornada = $this->jornadaDe($trabajador, $fecha, true)
+            ?? throw new MarcaRechazada('El trabajador no tiene un turno y un período de actividad válidos para esa jornada.');
         $jornada->exigirHoraCercana($momento);
 
         return $jornada;
     }
 
     /** Jornada guardada de esa fecha o una nueva sin guardar; null si no hay turno. */
-    private function jornadaDe(Trabajador $trabajador, string $fecha): ?Jornada
+    private function jornadaDe(Trabajador $trabajador, string $fecha, bool $manual): ?Jornada
     {
-        $existente = $trabajador->jornadas()->where('fecha', $fecha)->whereNotNull('ingreso_at')->first();
+        $existente = $trabajador->jornadas()->where('fecha', $fecha)->whereNotNull('ingreso_at')
+            ->when(! $manual, fn ($q) => $q->where('empresa_id', $trabajador->empresa_id))
+            ->orderBy('id')->first();
         if ($existente) {
             return $existente;
         }
 
-        $turno = TurnoVigente::para($trabajador, $fecha);
+        $periodos = $trabajador->periodosActividad()->incluye($fecha);
+        if (! $manual) {
+            $periodos->whereNull('fecha_retiro');
+        }
+        if (! $periodos->exists()) {
+            return null;
+        }
+
+        $turno = TurnoVigente::para($trabajador, $fecha, historico: $manual);
         if ($turno === null) {
             return null;
         }
@@ -211,7 +243,7 @@ final class RegistrarMarca
         };
     }
 
-    private function guardarMarca(Jornada $jornada, TipoMarca $tipo, CarbonImmutable $hora, OrigenMarca $origen, ?string $usuario): void
+    private function guardarMarca(Jornada $jornada, TipoMarca $tipo, CarbonImmutable $hora, OrigenMarca $origen, ?string $usuario, ?string $operacion = null): void
     {
         $jornada->marcas()->create([
             'trabajador_id' => $jornada->trabajador_id,
@@ -219,6 +251,7 @@ final class RegistrarMarca
             'marcada_at' => $hora,
             'origen' => $origen,
             'usuario' => $usuario,
+            'operacion' => $operacion,
         ]);
     }
 

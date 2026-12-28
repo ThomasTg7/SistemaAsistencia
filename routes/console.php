@@ -1,22 +1,20 @@
 <?php
 
-use Illuminate\Foundation\Inspiring;
-use Illuminate\Support\Facades\Artisan;
-use Illuminate\Support\Facades\Schedule; // Asegúrate de importar Schedule
-use Illuminate\Support\Facades\Log;      // Importar Log para los mensajes
+use App\Respaldos\GestionRespaldos;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schedule;
 
-Artisan::command('inspire', function () {
-    $this->comment(Inspiring::quote());
-})->purpose('Display an inspiring quote')->hourly();
+Schedule::command('respaldos:crear --programado')
+    ->dailyAt(GestionRespaldos::HORA)
+    ->timezone(GestionRespaldos::ZONA);
 
-// ✅ INICIO: Añadir la tarea programada para el reporte por correo (Laravel 11+)
 Schedule::command('app:send-scheduled-report')
-    ->dailyAt('06:00')               // Ejecutar todos los días a las 6:00 AM
-    ->timezone('America/Santiago')   // Establecer la zona horaria (¡Ajusta si es necesario!)
+    ->when(fn () => app()->isProduction())
+    ->dailyAt('06:00')
+    ->timezone('America/Santiago')
     ->onSuccess(function () {
         Log::info('[Scheduler] El comando app:send-scheduled-report (diario 6 AM) se ejecutó exitosamente.');
     })
     ->onFailure(function () {
         Log::error('[Scheduler] El comando app:send-scheduled-report (diario 6 AM) falló.');
     });
-// ✅ FIN: Añadir la tarea programada

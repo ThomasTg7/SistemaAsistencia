@@ -2,8 +2,23 @@
 @section('titulo', 'Personas')
 
 @php
-    $admin = auth()->user()->isAdmin();
+    $usuario = auth()->user();
+    $puedeCrear = $usuario->can('personas.crear');
+    $puedeEditar = $usuario->can('personas.editar');
+    $puedeImportar = $usuario->can('personas.importar');
+    $accionesLote = \App\Personas\LotePersonas::accionesPermitidas();
     $bancos = ['Banco de Chile', 'Banco Estado', 'Banco Santander', 'Scotiabank', 'Banco BCI', 'Itaú Corpbanca', 'Banco Bice', 'Banco Security', 'Banco Falabella', 'Banco Ripley', 'Consorcio', 'MACH', 'Mercado Pago', 'Tenpo'];
+    $estadosJornada = ['' => 'Toda la jornada', 'adentro' => 'Adentro', 'falta' => 'Faltan', 'salio' => 'Salieron'];
+    $estadosPersona = ['activos' => 'Activos', 'inactivos' => 'Inactivos', 'todos' => 'Todos'];
+    $empresaElegida = $empresas->firstWhere('id', $filtros['empresa_id']);
+    $turnoElegido = $turnos->firstWhere('id', $filtros['turno_id']);
+    $conFiltros = fn (array $cambios) => array_filter(array_replace($filtros, $cambios), fn ($valor) => $valor !== null && $valor !== '');
+    $secundarios = array_filter([
+        'activo' => $filtros['activo'] !== 'activos' ? 'Actividad · '.$estadosPersona[$filtros['activo']] : null,
+        'empresa_id' => $filtros['empresa_id'] !== null ? 'Empresa · '.($empresaElegida?->nombre ?? $filtros['empresa_id']) : null,
+        'turno_id' => $filtros['turno_id'] !== null ? 'Turno · '.($turnoElegido?->nombre ?? $filtros['turno_id']) : null,
+        'fecha' => $filtros['fecha'] ? 'Jornada del '.\Carbon\CarbonImmutable::parse($filtros['fecha'])->format('d/m/Y') : null,
+    ]);
 @endphp
 
 @section('contenido')
@@ -11,41 +26,119 @@
     <div class="lista">
         <div class="tope">
             <h1>Personas</h1>
-            @if($admin)
+            @if($puedeCrear || $puedeImportar)
                 <div class="botones">
-                    <button type="button" class="b claro" data-abrir="dialogo-importar" aria-label="Cargar Excel"><span class="solo-pc">Cargar</span>Excel</button>
-                    <button type="button" class="b" id="agregar-persona">Agregar</button>
+                    @if($puedeImportar)<button type="button" class="b claro" data-abrir="dialogo-importar" aria-label="Cargar Excel"><span class="solo-pc">Cargar</span>Excel</button>@endif
+                    @if($puedeCrear)<button type="button" class="b" id="agregar-persona">Agregar</button>@endif
                 </div>
             @endif
         </div>
-        <div class="buscar"><input type="search" id="buscar-persona" placeholder="Nombre o RUT" aria-label="Buscar por nombre o RUT" value="{{ $filtros['buscar_rut'] }}" autocomplete="off"></div>
-        <div class="estados" id="filtros-persona">
-            @foreach(['' => 'Todos', 'adentro' => 'Adentro', 'falta' => 'Faltan', 'salio' => 'Salieron'] as $valor => $texto)
-                <button type="button" data-estado="{{ $valor }}" aria-pressed="{{ request('estado', '') === $valor ? 'true' : 'false' }}">{{ $texto }}</button>
+        <form class="buscar" id="buscar-personas" method="GET" action="{{ route('trabajadores.index') }}">
+            @foreach($conFiltros(['buscar_rut' => null]) as $campo => $valor)
+                <input type="hidden" name="{{ $campo }}" value="{{ $valor }}">
             @endforeach
+            <input type="search" id="buscar-persona" name="buscar_rut" maxlength="255" placeholder="Nombre o RUT" aria-label="Buscar por nombre o RUT" value="{{ $filtros['buscar_rut'] }}" autocomplete="off" enterkeyhint="search">
+            <button type="submit" class="b claro">Buscar</button>
+        </form>
+        @can('asistencia.faltantes')
+            <nav class="estados" id="filtros-persona" aria-label="Estado de la jornada">
+                @foreach($estadosJornada as $valor => $texto)
+                    <a href="{{ route('trabajadores.index', $conFiltros(['estado' => $valor, 'fecha' => $filtros['estado'] === $valor ? $filtros['fecha'] : null])) }}" @if($filtros['estado'] === $valor) aria-current="true" @endif>{{ $texto }}</a>
+                @endforeach
+            </nav>
+        @endcan
+        <div class="personas-filtros">
+            <details class="personas-filtros-detalle">
+                <summary class="b claro control-filtros">
+                    Más filtros
+                    @if($secundarios)<span class="filtros-cuenta">{{ count($secundarios) }}<span class="solo-lector"> activos</span></span>@endif
+                    <x-icono nombre="despues"/>
+                </summary>
+                <form class="campos" id="filtros-secundarios-personas" method="GET" action="{{ route('trabajadores.index') }}">
+                    @foreach(array_intersect_key($conFiltros([]), array_flip(['buscar_rut', 'estado', 'fecha'])) as $campo => $valor)
+                        <input type="hidden" name="{{ $campo }}" value="{{ $valor }}">
+                    @endforeach
+                    <label>Actividad
+                        <select id="activo-persona" name="activo">
+                            @foreach($estadosPersona as $valor => $texto)
+                                <option value="{{ $valor }}" @selected($filtros['activo'] === $valor)>{{ $texto }}</option>
+                            @endforeach
+                        </select>
+                    </label>
+                    <label>Empresa
+                        <select id="empresa-persona" name="empresa_id">
+                            <option value="">Todas las empresas</option>
+                            @if($filtros['empresa_id'] !== null && !$empresaElegida)
+                                <option value="{{ $filtros['empresa_id'] }}" selected>Empresa {{ $filtros['empresa_id'] }}</option>
+                            @endif
+                            @foreach($empresas as $empresa)
+                                <option value="{{ $empresa->id }}" @selected($filtros['empresa_id'] == $empresa->id)>{{ $empresa->nombre }}{{ $empresa->is_active ? '' : ' (desactivada)' }}</option>
+                            @endforeach
+                        </select>
+                    </label>
+                    <label>Turno
+                        <select id="turno-persona" name="turno_id">
+                            <option value="">Todos los turnos</option>
+                            @if($filtros['turno_id'] !== null && !$turnoElegido)
+                                <option value="{{ $filtros['turno_id'] }}" data-empresa="{{ $filtros['empresa_id'] }}" selected>Turno {{ $filtros['turno_id'] }}</option>
+                            @endif
+                            @foreach($turnos as $turno)
+                                <option value="{{ $turno->id }}" data-empresa="{{ $turno->empresa_id }}" @selected($filtros['turno_id'] === $turno->id)>{{ $turno->nombre }} · {{ $empresas->firstWhere('id', $turno->empresa_id)?->nombre }}</option>
+                            @endforeach
+                        </select>
+                    </label>
+                    <button type="submit" class="b">Aplicar filtros</button>
+                </form>
+            </details>
+            @if($secundarios || $filtros['buscar_rut'] !== '' || $filtros['estado'] !== '')
+                <a class="enlace filtros-restablecer" href="{{ route('trabajadores.index') }}">Limpiar filtros</a>
+            @endif
+            @if($secundarios)
+                <ul class="filtros-aplicados" aria-label="Filtros adicionales activos">
+                    @foreach($secundarios as $campo => $etiqueta)
+                        @php($quitar = $campo === 'turno_id' ? ['turno_id' => null, 'fecha' => null] : [$campo => null])
+                        <li><a class="filtro-aplicado" href="{{ route('trabajadores.index', $conFiltros($quitar)) }}" aria-label="Quitar filtro {{ $etiqueta }}"><span>{{ $etiqueta }}</span><span aria-hidden="true">×</span></a></li>
+                    @endforeach
+                </ul>
+            @endif
         </div>
-        <div class="por-empresa">
-            <select id="empresa-persona" aria-label="Empresa">
-                <option value="">Todas las empresas</option>
-                @foreach($empresas as $empresa)<option value="{{ $empresa->id }}" @selected($filtros['empresa_id'] == $empresa->id)>{{ $empresa->nombre }}{{ $empresa->is_active ? '' : ' (desactivada)' }}</option>@endforeach
-            </select>
-        </div>
+        @if($accionesLote && $trabajadores->isNotEmpty())
+            <div class="lote-controles" id="lote-controles">
+                <button type="button" class="b claro" id="lote-seleccionar" aria-pressed="false">Seleccionar personas</button>
+                <label hidden><input type="checkbox" id="lote-marcar-pagina"> Marcar esta página</label>
+                <button type="button" class="b claro" id="lote-acciones" data-abrir="dialogo-lote-personas" hidden>Acciones de selección</button>
+                <span id="lote-conteo" class="suave" aria-live="polite"></span>
+            </div>
+        @endif
         <ul class="gente" id="gente">
             @foreach($trabajadores as $persona)
                 @php([$estado, $texto] = $estados[$persona->id] ?? ['', ''])
-                <li><a href="#persona-{{ $persona->id }}" data-rut="{{ $persona->rut }}" data-nombre="{{ $persona->nombre_completo }}" data-estado="{{ $estado }}" data-empresa="{{ $persona->empresa_id }}">
+                <li>
+                @if($accionesLote)<label class="lote-casilla" hidden><input type="checkbox" name="lote_persona" value="{{ $persona->id }}" aria-label="Seleccionar {{ $persona->nombre_completo }}"> Seleccionar</label>@endif
+                <a href="#persona-{{ $persona->id }}" data-rut="{{ $persona->rut }}" data-nombre="{{ $persona->nombre_completo }}" data-estado="{{ $estado }}" data-empresa="{{ $persona->empresa_id }}">
                     <b>{{ $persona->nombre_completo }}</b>
-                    <span class="suave">{{ $persona->turnoHabitual?->nombre ?? 'Sin turno' }}</span>
+                    <span class="suave">{{ $persona->turnoHabitual?->nombre ?? 'Sin turno' }}{{ $persona->activo ? '' : ' · Inactivo' }}</span>
                     @if($texto)<span class="estado {{ $estado }} {{ $texto === 'Por llegar' ? 'aun' : '' }}">{{ $texto }}</span>@endif
                 </a></li>
             @endforeach
         </ul>
-        <p class="vacio" id="sin-personas" hidden>{{ $trabajadores->isEmpty() ? 'Aún no hay personas. Agrega la primera o carga un Excel.' : 'Nadie coincide con esta búsqueda.' }}</p>
+        @if($trabajadores->hasPages())
+            <nav class="paginas" aria-label="Páginas de personas">
+                @if($trabajadores->previousPageUrl())<a class="b claro" href="{{ $trabajadores->previousPageUrl() }}">Anterior</a>@else<span></span>@endif
+                <span>Página {{ $trabajadores->currentPage() }} de {{ $trabajadores->lastPage() }}</span>
+                @if($trabajadores->nextPageUrl())<a class="b claro" href="{{ $trabajadores->nextPageUrl() }}">Siguiente</a>@else<span></span>@endif
+            </nav>
+        @endif
+        <p class="vacio" id="sin-personas" @if($trabajadores->isNotEmpty()) hidden @endif><x-icono nombre="personas"/>Nadie coincide con esta búsqueda.</p>
     </div>
     <section class="ficha-panel" id="ficha" aria-live="polite"></section>
 </div>
 
-@if($admin)
+@if($accionesLote && $trabajadores->isNotEmpty())
+    @include('personas.lotes')
+@endif
+
+@if($puedeCrear || $puedeEditar)
     <dialog id="dialogo-persona">
         <h2 id="titulo-persona">Agregar persona</h2>
         <form id="form-persona" class="campos">
@@ -55,21 +148,22 @@
                 <label>Apellidos <input name="apellidos" maxlength="255" required autocomplete="off"></label>
             </div>
             <div class="dos">
-                <label>RUT <input name="rut" maxlength="12" required autocomplete="off" placeholder="12345678-5"></label>
+                <label>RUT <input name="rut" maxlength="20" required autocomplete="off" placeholder="12.345.678-5"><small>Incluye el dígito verificador. Los puntos y el guion son opcionales.</small></label>
                 <label>Fecha de ingreso <input type="date" name="fecha_ingreso" required></label>
             </div>
-            <label>Empresa
+            <label data-dato-asignacion>Empresa
                 <select name="empresa_id" required>
                     <option value="">Elige una empresa</option>
                     @foreach($empresas as $empresa)<option value="{{ $empresa->id }}" @if(! $empresa->is_active) data-desactivada @endif>{{ $empresa->nombre }}{{ $empresa->is_active ? '' : ' (desactivada)' }}</option>@endforeach
                 </select>
             </label>
-            <label>Turno
+            <label data-dato-asignacion>Turno
                 <select name="turno_id" required>
                     <option value="">Elige un turno</option>
                     @foreach($turnos as $turno)<option value="{{ $turno->id }}" data-empresa="{{ $turno->empresa_id }}">{{ $turno->nombre }}</option>@endforeach
                 </select>
             </label>
+            @can('personas.datos_privados')
             <details class="desplegable">
                 <summary>Contacto, pago y previsión (opcional)</summary>
                 <div class="campos">
@@ -95,23 +189,14 @@
                     </div>
                 </div>
             </details>
+            @endcan
             <p class="error" role="alert"></p>
             <div class="guardar"><button type="submit" class="b">Guardar</button><button type="button" class="b claro" data-cerrar>Cancelar</button></div>
-            <button type="button" class="enlace rojo" id="abrir-eliminar-persona">Eliminar persona</button>
         </form>
     </dialog>
+@endif
 
-    <dialog id="dialogo-eliminar-persona">
-        <h2>Eliminar persona</h2>
-        <form id="form-eliminar-persona" class="campos">
-            <input type="hidden" name="id">
-            <p>Se borrará a <strong id="eliminar-quien"></strong> con toda su asistencia. No se puede deshacer.</p>
-            <label>Escribe ELIMINAR para confirmar <input name="clave" required autocomplete="off"></label>
-            <p class="error" role="alert"></p>
-            <div class="guardar"><button type="submit" class="b peligro">Eliminar definitivamente</button><button type="button" class="b claro" data-cerrar>Cancelar</button></div>
-        </form>
-    </dialog>
-
+@if($puedeImportar)
     <dialog id="dialogo-importar">
         <h2>Cargar personas con Excel</h2>
         <form id="form-importar" class="campos">
@@ -123,6 +208,9 @@
             <div id="revision" class="revision" role="status"></div>
             <p class="error" role="alert"></p>
             <div class="guardar"><button type="submit" class="b" disabled>Agregar personas</button><button type="button" class="b claro" data-cerrar>Cancelar</button></div>
+            @can('personas.estado')
+                <button class="b claro" id="reactivar-excel" type="submit" hidden>Confirmar solo reingresos</button>
+            @endcan
         </form>
     </dialog>
 @endif
@@ -130,5 +218,11 @@
 
 @push('scripts')
     <x-script nombre="personas"/>
-    @if($admin)<x-script nombre="personas_admin"/>@endif
+    @if($puedeCrear || $puedeEditar || $puedeImportar || $usuario->can('personas.estado') || $usuario->can('personas.turnos'))<x-script nombre="personas_admin"/>@endif
+    @if($accionesLote && $trabajadores->isNotEmpty())<x-script nombre="personas_lotes"/>@endif
+@endpush
+
+@push('estilos')
+    <link rel="stylesheet" href="{{ asset('css/personas.css') }}">
+    <link rel="stylesheet" href="{{ asset('css/filtros.css') }}">
 @endpush

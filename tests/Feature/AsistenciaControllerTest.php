@@ -153,4 +153,35 @@ class AsistenciaControllerTest extends TestCase
         $this->actingAs($this->crearUsuario());
         $this->get('/registro-asistencia')->assertOk()->assertSee('Registro manual');
     }
+
+    public function test_ultima_confirmacion_del_movil_se_mantiene_solo_para_su_cuenta_y_sesion(): void
+    {
+        $this->alas('2026-12-22 17:00');
+        $this->get('/registro-asistencia')->assertOk()->assertViewHas('ultimaPropia', fn ($marca) => $marca === null);
+        $id = (string) \Illuminate\Support\Str::uuid();
+        $this->postJson('/registro-asistencia', [
+            'operacion' => $id, 'tipo' => 'ingreso', 'origen' => 'rut', 'rut' => $this->ana->rut,
+        ])->assertCreated();
+        $this->get('/registro-asistencia')->assertOk()
+            ->assertViewHas('ultimaPropia', fn ($marca) => $marca?->operacion === $id)
+            ->assertSee('Ingreso 17:00')->assertDontSee($this->ana->rut);
+        $this->actingAs($this->crearUsuario())->get('/registro-asistencia')
+            ->assertOk()->assertViewHas('ultimaPropia', fn ($marca) => $marca === null);
+    }
+
+    public function test_una_peticion_incierta_se_consulta_y_repetirla_no_duplica(): void
+    {
+        $this->alas('2026-12-22 17:00');
+        $id = (string) \Illuminate\Support\Str::uuid();
+        $datos = ['operacion' => $id, 'tipo' => 'ingreso', 'origen' => 'qr', 'rut' => $this->ana->rut];
+        $this->getJson("/asistencia/confirmacion/$id")->assertNotFound();
+        $this->postJson('/registro-asistencia', $datos)->assertCreated();
+        $this->getJson("/asistencia/confirmacion/$id")->assertOk()->assertJsonPath('data.hora', '17:00');
+        $this->postJson('/registro-asistencia', $datos)->assertOk();
+        $datos['tipo'] = 'salida';
+        $this->postJson('/registro-asistencia', $datos)->assertStatus(409);
+        $this->assertSame(1, Marca::count());
+        $this->actingAs($this->crearUsuario());
+        $this->getJson("/asistencia/confirmacion/$id")->assertNotFound();
+    }
 }

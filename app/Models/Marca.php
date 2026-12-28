@@ -15,7 +15,7 @@ class Marca extends Model
 
     protected $table = 'marcas';
 
-    protected $fillable = ['jornada_id', 'trabajador_id', 'tipo', 'marcada_at', 'origen', 'usuario'];
+    protected $fillable = ['jornada_id', 'trabajador_id', 'tipo', 'marcada_at', 'origen', 'usuario', 'operacion'];
 
     protected $casts = [
         'tipo' => TipoMarca::class,

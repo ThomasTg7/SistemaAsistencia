@@ -29,7 +29,7 @@ class ReporteAsistenciaTest extends TestCase
     {
         parent::setUp();
         $this->noche = $this->crearTurnoNoche($this->crearEmpresa());
-        $this->ana = $this->crearTrabajador($this->noche);
+        $this->ana = $this->crearTrabajador($this->noche, fechaIngreso: '2026-11-01');
         CarbonImmutable::setTestNow($this->hora('2026-12-23 12:00'));
     }
 

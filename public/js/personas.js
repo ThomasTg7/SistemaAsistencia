@@ -1,37 +1,31 @@
-// Lista de personas con filtros inmediatos y ficha al costado (PC) o a pantalla completa (móvil).
+// Lista de personas y ficha al costado (PC) o a pantalla completa (móvil).
 const filas = [...document.querySelectorAll('#gente a')];
-const buscador = document.getElementById('buscar-persona');
+const filtrosSecundarios = document.getElementById('filtros-secundarios-personas');
 const selectorEmpresa = document.getElementById('empresa-persona');
+const selectorTurno = document.getElementById('turno-persona');
+const empresaInicial = selectorEmpresa.value;
+const turnoInicial = selectorTurno.value;
+const fechaFiltro = filtrosSecundarios.elements.namedItem('fecha');
 const panelFicha = document.getElementById('ficha');
-const botonesEstado = [...document.querySelectorAll('#filtros-persona [data-estado]')];
 const enPc = window.matchMedia('(min-width: 900px)');
 
-const sinTildes = (texto) => texto.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-const soloRut = (texto) => texto.toLowerCase().replace(/[^0-9k]/g, '');
-
-function filtrar() {
-    const texto = buscador.value.trim();
-    const estado = botonesEstado.find((b) => b.getAttribute('aria-pressed') === 'true').dataset.estado;
-    const palabras = sinTildes(texto).split(/[\s,]+/).filter(Boolean);
-    const coincide = /\d/.test(texto)
-        ? (d) => soloRut(d.rut).includes(soloRut(texto))
-        : (d) => palabras.every((p) => sinTildes(d.nombre).includes(p));
-    let visibles = 0;
-    for (const { dataset, parentElement } of filas) {
-        const ver = coincide(dataset) && (!estado || dataset.estado === estado) && (!selectorEmpresa.value || dataset.empresa === selectorEmpresa.value);
-        parentElement.hidden = !ver;
-        visibles += ver;
+function actualizarTurnos() {
+    for (const opcion of selectorTurno.options) {
+        const seleccionAnterior = selectorEmpresa.value === empresaInicial && opcion.value === turnoInicial;
+        const fueraDeEmpresa = selectorEmpresa.value && opcion.dataset.empresa !== selectorEmpresa.value;
+        opcion.hidden = opcion.disabled = Boolean(opcion.value && fueraDeEmpresa && !seleccionAnterior);
     }
-    document.getElementById('sin-personas').hidden = visibles > 0;
-    document.getElementById('gente').hidden = visibles === 0;
+    if (selectorTurno.selectedOptions[0]?.disabled) selectorTurno.value = '';
+    actualizarFechaFiltro();
 }
-buscador.addEventListener('input', filtrar);
-selectorEmpresa.addEventListener('change', filtrar);
-botonesEstado.forEach((boton) => boton.addEventListener('click', () => {
-    botonesEstado.forEach((b) => b.setAttribute('aria-pressed', b === boton));
-    filtrar();
-}));
-filtrar();
+
+function actualizarFechaFiltro() {
+    if (fechaFiltro) fechaFiltro.disabled = selectorTurno.value !== turnoInicial;
+}
+
+selectorEmpresa.addEventListener('change', actualizarTurnos);
+selectorTurno.addEventListener('change', actualizarFechaFiltro);
+actualizarTurnos();
 
 // La dirección guarda la persona abierta (#persona-12): el botón Atrás del teléfono vuelve a la lista.
 let pedido = 0;

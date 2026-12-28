@@ -23,7 +23,8 @@ final class TableroTurnos
     {
         $this->ahora = $ahora->setTimezone(VentanaTurno::ZONA);
         // Un turno dura menos de 24 horas: toda jornada abierta empezó ayer o después.
-        $this->jornadas = Jornada::with('trabajador')->whereNotNull('ingreso_at')
+        $this->jornadas = Jornada::with('trabajador:id,nombres,apellidos,rut')->whereNotNull('ingreso_at')
+            ->whereHas('trabajador', fn ($q) => $q->activos()->whereRelation('empresa', 'is_active', true))
             ->where('fecha', '>=', $this->ahora->subDay()->toDateString())->orderBy('ingreso_at')->get();
         $this->turnos = Turno::with('empresa')->where('activo', true)->whereRelation('empresa', 'is_active', true)
             ->orderBy('hora_entrada')->orderBy('id')->get()
@@ -72,7 +73,12 @@ final class TableroTurnos
             return null;
         }
 
-        $llegaron = $this->jornadas->filter(fn (Jornada $j) => $j->fecha->toDateString() === $fecha)->pluck('trabajador_id');
+        $faltan = $abierto ? FaltantesTurno::consultar(
+            $turno,
+            $fecha,
+            TipoMarca::Ingreso,
+            $this->jornadas->filter(fn (Jornada $j) => $j->fecha->toDateString() === $fecha && $j->empresa_id === $turno->empresa_id),
+        )['trabajadores'] : collect();
 
         return (object) [
             'turno' => $turno,
@@ -80,7 +86,7 @@ final class TableroTurnos
             'horario' => $horario,
             'empezo' => $this->ahora >= $horario->inicio,
             'adentro' => $adentro,
-            'faltan' => $abierto ? TurnoVigente::trabajadores($turno, $fecha)->whereNotIn('id', $llegaron)->values() : collect(),
+            'faltan' => $faltan,
         ];
     }
 }

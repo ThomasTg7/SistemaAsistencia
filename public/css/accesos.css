@@ -1,0 +1,127 @@
+.accesos-pagina { max-width: 84rem; margin-inline: auto; padding: 0 var(--lado) 2rem; }
+.accesos-pagina-form { max-width: 70rem; }
+.accesos-pagina .tope { padding-inline: 0; margin-bottom: .5rem; overflow-wrap: anywhere; }
+.accesos-pagina .b { white-space: normal; text-align: center; }
+.accesos-hoja { margin-block: 1rem; max-width: 48rem; gap: 1rem; }
+.accesos-form, .accesos-cuadricula { display: grid; gap: 1rem; }
+.accesos-cuadricula { align-items: start; }
+.accesos-panel {
+    min-width: 0; padding: 1rem; border: 1px solid var(--linea); border-radius: var(--radio);
+    background: #fff; overflow-wrap: anywhere;
+}
+.accesos-panel h2, .accesos-form legend { color: var(--hondo); font-size: 1.3rem; }
+.accesos-estado { background: var(--brote); color: var(--hondo); padding: .65rem .85rem; border-radius: .65rem; margin-bottom: 1rem; }
+.accesos-errores { margin: .5rem 0; padding-inline-start: 1.5rem; list-style: disc; }
+.accesos-clave { overflow-wrap: anywhere; user-select: all; }
+
+.accesos-pestanas, .accesos-acciones, .accesos-pie-form { display: flex; flex-wrap: wrap; align-items: center; gap: .65rem; }
+.accesos-pestanas { gap: .35rem .75rem; border-bottom: 1px solid var(--linea); margin-bottom: 1rem; }
+.accesos-pestanas a {
+    display: inline-flex; align-items: center; min-height: 2.75rem; border-bottom: 3px solid transparent;
+    padding-inline: .65rem; color: var(--gris); text-decoration: none; font-weight: 600;
+}
+.accesos-pestanas a:hover { color: var(--hondo); }
+.accesos-pestanas [aria-current] { border-color: var(--marca); color: var(--hondo); }
+.accesos-filtros { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem; margin-bottom: 1rem; }
+.accesos-filtros label:first-child { flex: 1 1 100%; }
+.accesos-filtros label:nth-child(2) { flex: 1 1 8rem; }
+.accesos-paginacion { margin-top: 1rem; justify-content: center; }
+.accesos-acciones .b { min-height: 2.75rem; padding-inline: .8rem; }
+
+.accesos-tabla { width: 100%; text-align: start; overflow-wrap: anywhere; }
+.accesos-tabla th { text-align: start; }
+.accesos-identidad strong, .accesos-identidad > span { display: block; }
+.accesos-identidad strong { color: var(--hondo); font-size: 1.05rem; }
+.accesos-identidad > span { font-size: .9rem; font-weight: 500; }
+.accesos-tabla time { font-variant-numeric: tabular-nums; }
+.accesos-distintivo {
+    display: inline-flex; justify-self: start; width: fit-content; padding: .2rem .55rem; border-radius: 2rem;
+    background: var(--fondo); color: var(--gris); font-size: .83rem; font-weight: 600;
+}
+.accesos-distintivo-activo { background: var(--brote); color: var(--hondo); }
+.accesos-roles { align-items: stretch; }
+.accesos-rol { display: flex; flex-direction: column; gap: .75rem; }
+.accesos-encabezado-rol { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .6rem; }
+.accesos-rol .accesos-acciones { margin-top: auto; padding-top: .25rem; }
+
+.accesos-form fieldset { min-inline-size: 0; margin: 0; border: 0; padding: 0; }
+.accesos-form legend { padding: 0; font-weight: 700; line-height: 1.1; letter-spacing: -.02em; margin-bottom: .6rem; }
+.accesos-casilla { display: flex; align-items: flex-start; gap: .55rem; min-height: 2.75rem; padding-block: .55rem; }
+.accesos-casilla input { flex: none; width: 1.15rem; min-height: 0; height: 1.15rem; padding: 0; margin: .15rem 0 0; accent-color: var(--marca); }
+.accesos-casilla small { display: block; margin-top: .2rem; }
+.accesos-form fieldset > .accesos-casilla + .accesos-casilla { border-top: 1px solid var(--linea); }
+.accesos-form textarea {
+    width: 100%; min-width: 0; resize: vertical; padding: .65rem .85rem; border: 2px solid var(--linea);
+    border-radius: .75rem; background: #fff; font: inherit; font-weight: 500; color: inherit;
+}
+.accesos-form textarea:focus { border-color: var(--marca); outline: 0; }
+.accesos-empresas { padding: .25rem .75rem; background: var(--fondo); border-radius: .65rem; }
+.accesos-empresas p { margin-block: .55rem; }
+.accesos-dato { display: grid; gap: .2rem; }
+.accesos-dato > span { padding: .6rem .85rem; border-radius: .65rem; background: var(--fondo); }
+.accesos-pie-form { gap: .65rem 1rem; margin-block: .25rem; }
+.accesos-pie-form > .enlace { display: inline-flex; align-items: center; }
+.accesos-dispositivos, .accesos-eliminar { margin-top: 1rem; }
+.accesos-notas { display: grid; gap: .5rem; margin-bottom: 1rem; }
+.accesos-resumen-lista { padding-inline-start: 1.25rem; list-style: disc; }
+.accesos-resumen-lista:empty { display: none; }
+[data-confirmacion-admin][hidden], [data-empresas][hidden] { display: none; }
+
+.accesos-ayuda { margin-bottom: 1rem; }
+.accesos-pasos li + li { border-top: 1px solid var(--linea); }
+.accesos-pasos a {
+    display: flex; align-items: center; gap: .65rem; min-height: 2.75rem; padding-block: .45rem;
+    font-weight: 600; text-underline-offset: .2em;
+}
+.accesos-paso {
+    flex: none; display: grid; place-items: center; width: 1.75rem; height: 1.75rem;
+    border-radius: 50%; background: var(--fondo); color: var(--gris); font-size: .85rem;
+}
+.accesos-paso-hecho { background: var(--brote); color: var(--hondo); }
+.accesos-preguntas details + details { border-top: 1px solid var(--linea); }
+.accesos-preguntas summary { justify-content: space-between; gap: .75rem; padding-block: .5rem; }
+.accesos-preguntas summary::after {
+    content: ''; flex: none; width: .55rem; height: .55rem; margin-right: .2rem;
+    border-right: 2px solid; border-bottom: 2px solid; transform: rotate(45deg);
+}
+.accesos-preguntas [open] > summary { margin-bottom: 0; }
+.accesos-preguntas [open] > summary::after { transform: rotate(225deg); }
+.accesos-preguntas details > p { padding-bottom: .75rem; max-width: 65ch; }
+.accesos-logotipo { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; }
+.accesos-logotipo img { padding: .25rem; border: 1px solid var(--linea); border-radius: .65rem; object-fit: contain; }
+.accesos-logotipo label { flex: 1 1 15rem; }
+.accesos-logotipo input { padding: .4rem; font-size: .95rem; }
+.accesos-logotipo input::file-selector-button {
+    margin-inline-end: .5rem; border: 0; border-radius: .45rem; padding: .4rem .55rem;
+    background: var(--brote); color: var(--hondo); font: inherit; font-weight: 600; cursor: pointer;
+}
+
+@media (max-width: 1099px) {
+    .accesos-tabla, .accesos-tabla tbody { display: grid; gap: .75rem; }
+    .accesos-tabla thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    .accesos-tabla tbody tr { display: grid; gap: .5rem; padding: 1rem; border: 1px solid var(--linea); border-radius: var(--radio); background: #fff; }
+    .accesos-tabla .accesos-identidad { padding-bottom: .65rem; margin-bottom: .15rem; border-bottom: 1px solid var(--linea); }
+    .accesos-tabla td:not(.accesos-celda-acciones) { display: grid; grid-template-columns: minmax(0, 6.75rem) minmax(0, 1fr); gap: .5rem; align-items: start; }
+    .accesos-etiqueta-movil { color: var(--gris); font-size: .9rem; }
+    .accesos-celda-acciones { display: block; padding-top: .4rem; }
+}
+
+@media (min-width: 1100px) {
+    .accesos-cuadricula { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .accesos-cuadricula > :only-child { grid-column: 1 / -1; }
+    .accesos-panel { padding: 1.25rem; }
+    .accesos-filtros label:first-child { flex: 0 1 28rem; }
+    .accesos-filtros label:nth-child(2) { flex: 0 1 10rem; }
+    .accesos-tabla { border: 1px solid var(--linea); border-radius: var(--radio); border-spacing: 0; background: #fff; }
+    .accesos-tabla th, .accesos-tabla td { padding: .75rem; border-bottom: 1px solid var(--linea); vertical-align: middle; }
+    .accesos-tabla thead { background: var(--brote); color: var(--hondo); }
+    .accesos-tabla thead th:first-child { width: 20%; border-top-left-radius: var(--radio); }
+    .accesos-tabla thead th:nth-child(3) { width: 22%; }
+    .accesos-tabla thead th:last-child { width: 14rem; border-top-right-radius: var(--radio); }
+    .accesos-tabla tbody tr:last-child > * { border-bottom: 0; }
+    .accesos-tabla tbody tr:hover { background: var(--fondo); }
+    .accesos-etiqueta-movil { display: none; }
+    .accesos-permisos { align-items: stretch; }
+    .accesos-permisos-personas { grid-column: 2; grid-row: span 3; }
+    .accesos-ayuda { grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); }
+}

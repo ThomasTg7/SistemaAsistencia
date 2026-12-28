@@ -1,7 +1,23 @@
+const formFiltrosHistorial = document.getElementById('form-filtros-historial');
+const temporadaHistorial = formFiltrosHistorial.elements.namedItem('temporada');
+
+if (temporadaHistorial) {
+    const { desde, hasta } = formFiltrosHistorial.elements;
+    temporadaHistorial.addEventListener('change', () => {
+        const temporada = temporadaHistorial.selectedOptions[0];
+        if (!temporada.value) return;
+        desde.value = temporada.dataset.desde;
+        hasta.value = temporada.dataset.hasta;
+    });
+    for (const fecha of [desde, hasta]) {
+        fecha.addEventListener('input', () => { temporadaHistorial.value = ''; });
+    }
+}
+
 // Correcciones del historial (administrador).
 const formCorregir = document.getElementById('form-corregir');
-const formEliminar = document.getElementById('form-eliminar');
 
+if (formCorregir) {
 function alternarAnular() {
     const anular = formCorregir.elements.anular.checked;
     ['ingreso', 'salida', 'extra'].forEach((campo) => { formCorregir.elements[campo].disabled = anular; });
@@ -24,8 +40,8 @@ enviarFormulario(formCorregir, ({ id, anular, ingreso, salida, extra, motivo, pa
     ? [`/jornadas/${id}/anular`, 'POST', { motivo, password }]
     : [`/jornadas/${id}`, 'PUT', { ingreso, salida: salida || null, extra: extra || null, motivo, password }]);
 
-enviarFormulario(formEliminar, (datos) => ['/historial-asistencia/eliminar-todo', 'DELETE', datos]);
 
+}
 // Excel: rangos rápidos en hora de este equipo. Al enviar se cierra, porque la descarga no cambia de página.
 const formExcel = document.getElementById('form-excel');
 const comoFecha = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -39,7 +55,7 @@ const RANGOS = {
 function marcarRango(elegido) {
     formExcel.querySelectorAll('[data-rango]').forEach((b) => b.setAttribute('aria-pressed', b === elegido));
 }
-formExcel.addEventListener('click', (evento) => {
+formExcel?.addEventListener('click', (evento) => {
     const boton = evento.target.closest('[data-rango]');
     if (!boton) return;
     const [desde, hasta] = RANGOS[boton.dataset.rango](new Date());
@@ -47,5 +63,5 @@ formExcel.addEventListener('click', (evento) => {
     formExcel.elements.hasta.value = hasta ? comoFecha(hasta) : '';
     marcarRango(boton);
 });
-formExcel.addEventListener('input', () => marcarRango(null));
-formExcel.addEventListener('submit', () => formExcel.closest('dialog').close());
+formExcel?.addEventListener('input', () => marcarRango(null));
+formExcel?.addEventListener('submit', () => formExcel.closest('dialog').close());

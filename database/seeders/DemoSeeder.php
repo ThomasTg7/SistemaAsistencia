@@ -12,7 +12,6 @@ use App\Models\Jornada;
 use App\Models\Trabajador;
 use App\Models\Turno;
 use App\Models\Usuario;
-use App\Support\CodigoQr;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
@@ -97,7 +96,6 @@ class DemoSeeder extends Seeder
                 'apellidos' => self::APELLIDOS[$i % 12].' '.self::APELLIDOS[($i * 5 + 3) % 12],
                 'rut' => $rut,
                 'fecha_ingreso' => CarbonImmutable::now(VentanaTurno::ZONA)->subDays(30)->toDateString(),
-                'qr_code' => CodigoQr::guardar($rut),
             ]);
         }
 

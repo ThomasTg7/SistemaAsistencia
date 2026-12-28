@@ -5,16 +5,21 @@ namespace App\Asistencia;
 use App\Models\Trabajador;
 use App\Models\Turno;
 use Carbon\CarbonImmutable;
-use Illuminate\Support\Collection;
+use Illuminate\Database\Eloquent\Collection;
 
 /** Qué turno corresponde a cada trabajador en cada fecha. */
 final class TurnoVigente
 {
     /** Cambio puntual de esa fecha o, si no hay, el turno habitual. */
-    public static function para(Trabajador $trabajador, string $fecha): ?Turno
+    public static function para(Trabajador $trabajador, string $fecha, bool $historico = false): ?Turno
     {
-        return $trabajador->cambiosTurno()->where('fecha', $fecha)->first()?->turno
-            ?? $trabajador->turnoHabitual;
+        $cambio = $trabajador->cambiosTurno()->where('fecha', $fecha)->with('turno')
+            ->when(! $historico, fn ($q) => $q->whereHas('turno', fn ($t) => $t
+                ->where('empresa_id', $trabajador->empresa_id)->where('activo', true)))
+            ->first();
+        $turno = $cambio?->turno ?? $trabajador->turnoHabitual;
+
+        return $historico || ($turno?->empresa_id === $trabajador->empresa_id && $turno->activo) ? $turno : null;
     }
 
     /** Fecha de la jornada abierta: ayer o mañana si su ventana contiene la hora; si no, hoy. */
@@ -40,11 +45,20 @@ final class TurnoVigente
     /** @return Collection<int, Trabajador> Trabajadores que cumplen el turno en esa fecha. */
     public static function trabajadores(Turno $turno, string $fecha): Collection
     {
+        if (! $turno->activo) {
+            return new Collection;
+        }
+
         return Trabajador::query()
+            ->select(['id', 'empresa_id', 'turno_id', 'nombres', 'apellidos', 'rut'])
+            ->activos()->whereHas('periodosActividad', fn ($q) => $q->incluye($fecha)->whereNull('fecha_retiro'))
+            ->where('empresa_id', $turno->empresa_id)
+            ->whereRelation('empresa', 'is_active', true)
             ->where(fn ($q) => $q
-                ->where('turno_id', $turno->id)
-                ->whereDoesntHave('cambiosTurno', fn ($c) => $c->where('fecha', $fecha)))
-            ->orWhereHas('cambiosTurno', fn ($c) => $c->where('fecha', $fecha)->where('turno_id', $turno->id))
+                ->where(fn ($habitual) => $habitual->where('turno_id', $turno->id)
+                    ->whereDoesntHave('cambiosTurno', fn ($c) => $c->where('fecha', $fecha)
+                        ->whereHas('turno', fn ($t) => $t->where('empresa_id', $turno->empresa_id)->where('activo', true))))
+                ->orWhereHas('cambiosTurno', fn ($c) => $c->where('fecha', $fecha)->where('turno_id', $turno->id)))
             ->orderBy('apellidos')->orderBy('nombres')->orderBy('id')
             ->get();
     }
