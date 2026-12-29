@@ -98,6 +98,57 @@ class RecuperacionAccesoTest extends TestCase
         $this->get($url)->assertForbidden();
     }
 
+    public function test_quitar_el_correo_exige_la_contrasena_actual(): void
+    {
+        $cuenta = $this->cuentaConCorreo();
+
+        $this->actingAs($cuenta)->from(route('cuenta'))->delete(route('correo.quitar'), ['current_password' => 'incorrecta'])
+            ->assertRedirect(route('cuenta'))->assertSessionHasErrorsIn('quitarCorreo', 'current_password');
+        $this->delete(route('correo.quitar'))->assertSessionHasErrorsIn('quitarCorreo', 'current_password');
+
+        $this->assertSame('jefa@example.test', $cuenta->fresh()->email);
+        $this->assertNotNull($cuenta->fresh()->email_verified_at);
+    }
+
+    public function test_quitar_el_correo_invalida_los_enlaces_enviados_y_no_toca_el_envio_de_asistencia(): void
+    {
+        $cuenta = $this->cuentaConCorreo();
+        ScheduledReportConfig::actual()->forceFill(['correo' => 'jefa@example.test', 'hora' => '07:30', 'activo' => true])->save();
+        $this->post(route('password.email'), ['email' => 'jefa@example.test']);
+        $this->assertDatabaseCount('password_reset_tokens', 1);
+        $this->actingAs($cuenta)->post(route('correo.solicitar'), [
+            'email' => 'nueva@example.test', 'current_password' => 'clave-anterior',
+        ])->assertSessionHasNoErrors();
+        $confirmacion = null;
+        Notification::assertSentOnDemand(ConfirmarCorreo::class, function ($notificacion) use (&$confirmacion): bool {
+            $confirmacion = $notificacion->url;
+
+            return true;
+        });
+
+        $this->delete(route('correo.quitar'), ['current_password' => 'clave-anterior'])
+            ->assertRedirect(route('cuenta'))->assertSessionHasNoErrors()->assertSessionHas('estado');
+
+        $sinCorreo = $cuenta->fresh();
+        $this->assertNull($sinCorreo->email);
+        $this->assertNull($sinCorreo->email_verified_at);
+        $this->assertNull($sinCorreo->email_pendiente);
+        $this->assertDatabaseCount('password_reset_tokens', 0);
+        $this->get($confirmacion)->assertForbidden();
+        $this->assertNull($cuenta->fresh()->email);
+        $config = ScheduledReportConfig::actual();
+        $this->assertSame(['jefa@example.test', true], [$config->correo, $config->activo]);
+    }
+
+    public function test_mi_cuenta_ofrece_quitar_el_correo_solo_si_hay_uno_confirmado(): void
+    {
+        $cuenta = $this->cuentaConCorreo();
+        $this->actingAs($cuenta)->get(route('cuenta'))->assertOk()->assertSee('Quitar correo');
+
+        $cuenta->forceFill(['email' => null, 'email_verified_at' => null])->save();
+        $this->actingAs($cuenta->fresh())->get(route('cuenta'))->assertOk()->assertDontSee('Quitar correo');
+    }
+
     public function test_al_confirmar_el_correo_ofrece_usarlo_para_el_envio_de_asistencia(): void
     {
         $admin = $this->cuenta('jefa', 'admin');
@@ -274,6 +325,16 @@ class RecuperacionAccesoTest extends TestCase
 
         // Cada petición real vuelve a leer la cuenta; en la prueba hay que hacerlo a mano.
         return $this->actingAs($cuenta->fresh())->get(route('cuenta'))->assertOk();
+    }
+
+    private function cuentaConCorreo(): Usuario
+    {
+        config(['auth.recuperacion_correo' => true]);
+        Notification::fake();
+        $cuenta = $this->cuenta('jefa', 'admin');
+        $cuenta->forceFill(['email' => 'jefa@example.test', 'email_verified_at' => now()])->save();
+
+        return $cuenta;
     }
 
     private function cuenta(string $usuario, string $tipo = 'coordinador'): Usuario

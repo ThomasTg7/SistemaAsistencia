@@ -88,6 +88,34 @@ class CorreoController extends Controller
         return redirect()->route('cuenta')->with('estado', 'Correo de recuperación confirmado.')->with('ofrecer_correo_envio', true);
     }
 
+    public function quitar(Request $request): RedirectResponse
+    {
+        abort_unless(AccesoCuenta::recuperacionDisponible(), 404);
+        $datos = $request->validateWithBag('quitarCorreo', ['current_password' => ['required', 'string', 'max:4096']]);
+
+        DB::transaction(function () use ($request, $datos): void {
+            $cuenta = $this->bloquearCuenta($request);
+            if (! Hash::check($datos['current_password'], $cuenta->password)) {
+                throw ValidationException::withMessages(['current_password' => 'La contraseña actual es incorrecta.'])
+                    ->errorBag('quitarCorreo');
+            }
+            if ($cuenta->email === null) {
+                return;
+            }
+
+            // Los enlaces ya enviados, de recuperación o de confirmación, dejan de servir.
+            Password::broker()->deleteToken($cuenta);
+            $cuenta->email = null;
+            $cuenta->email_verified_at = null;
+            $cuenta->email_pendiente = null;
+            $cuenta->email_pendiente_token = null;
+            $cuenta->save();
+            Actividad::registrar('usuario.quitar_correo', $cuenta);
+        }, attempts: 3);
+
+        return redirect()->route('cuenta')->with('estado', 'Correo de recuperación quitado.');
+    }
+
     private function bloquearCuenta(Request $request): Usuario
     {
         $cuenta = Usuario::whereKey($request->user()->usuario)->lockForUpdate()->firstOrFail();

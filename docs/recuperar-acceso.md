@@ -8,7 +8,7 @@ Si la persona ingresó con la clave temporal y cerró la sesión antes de cambia
 
 ## Recuperación por correo
 
-Cuando el servicio de correo esté conectado y comprobado, cada cuenta podrá verificar su dirección desde **Mi cuenta**. Si cambia la dirección, el canal confirmado anterior seguirá en uso hasta que confirme el nuevo. El enlace de **Olvidé mi contraseña** permite elegir una contraseña y cierra las sesiones anteriores.
+Cuando el servicio de correo esté conectado y comprobado, cada cuenta podrá verificar su dirección desde **Mi cuenta**. Si cambia la dirección, el canal confirmado anterior seguirá en uso hasta que confirme el nuevo. También puede quitarla con **Quitar correo** y su contraseña actual; desde entonces solo recupera el acceso con una clave temporal. El correo que recibe la asistencia no cambia. El enlace de **Olvidé mi contraseña** permite elegir una contraseña y cierra las sesiones anteriores.
 
 Para habilitarla, seguir [Correo y tareas programadas](despliegue-etapa-1.md#correo-y-tareas-programadas) y usar `AUTH_RECUPERACION_CORREO=true`. Mientras siga en `false`, la opción no aparece.
 

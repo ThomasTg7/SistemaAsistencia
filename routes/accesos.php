@@ -27,6 +27,8 @@ Route::middleware('auth')->group(function () {
         ->middleware('throttle:acceso-correo')->name('password.change');
     Route::post('/cuenta/correo', [CorreoController::class, 'solicitar'])
         ->middleware('throttle:acceso-correo')->name('correo.solicitar');
+    Route::delete('/cuenta/correo', [CorreoController::class, 'quitar'])
+        ->middleware('throttle:acceso-correo')->name('correo.quitar');
     Route::get('/cuenta/correo/confirmar', [CorreoController::class, 'confirmar'])
         ->middleware('signed')->name('correo.confirmar');
 });

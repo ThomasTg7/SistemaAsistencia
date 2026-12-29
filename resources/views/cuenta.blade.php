@@ -49,6 +49,9 @@
                     <label>Contraseña actual <input type="password" name="current_password" required autocomplete="current-password"></label>
                     <button class="b claro">Enviar confirmación</button>
                 </form>
+                @if(auth()->user()->email_verified_at)
+                    <button type="button" class="b peligro" data-abrir="dialogo-quitar-correo" aria-haspopup="dialog">Quitar correo</button>
+                @endif
             </section>
         @endif
 
@@ -65,6 +68,23 @@
 
         <form method="POST" action="{{ route('logout') }}">@csrf<button type="submit" class="b claro">Cerrar sesión</button></form>
     </div>
+
+    @if(auth()->user()->email_verified_at && !auth()->user()->requiere_cambio_clave && \App\Support\AccesoCuenta::recuperacionDisponible())
+        <dialog id="dialogo-quitar-correo" aria-labelledby="titulo-quitar-correo" @if($errors->quitarCorreo->any()) data-abrir-al-cargar @endif>
+            <h2 id="titulo-quitar-correo">¿Quitar el correo de recuperación?</h2>
+            <form method="POST" action="{{ route('correo.quitar') }}" class="campos">
+                @csrf
+                @method('DELETE')
+                <p>Se quitará <strong style="overflow-wrap:anywhere">{{ auth()->user()->email }}</strong> de tu cuenta. Si olvidas tu contraseña, no podrás recuperarla por correo hasta que agregues otro.</p>
+                <label>Contraseña actual <input type="password" name="current_password" maxlength="4096" required autocomplete="current-password"></label>
+                <p class="error" role="alert">{{ $errors->quitarCorreo->first() }}</p>
+                <div class="guardar">
+                    <button type="submit" class="b peligro">Quitar correo</button>
+                    <button type="button" class="b claro" data-cerrar>Cancelar</button>
+                </div>
+            </form>
+        </dialog>
+    @endif
 
     @if($envio)
         <dialog id="dialogo-correo-envio" aria-labelledby="titulo-correo-envio" data-abrir-al-cargar>
