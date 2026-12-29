@@ -271,21 +271,19 @@ class HistorialTest extends TestCase
         $this->assertNull($this->jornada->fresh()->reporte_pendiente);
     }
 
-    public function test_envio_manual_confirma_destino_aplica_filtros_y_no_consume_pendientes(): void
+    public function test_envio_manual_va_al_correo_escrito_aplica_filtros_y_no_consume_pendientes(): void
     {
-        $this->get('/historial-asistencia')->assertSee('Configurar correo');
-        $this->activarCorreo();
-        ScheduledReportConfig::query()->update(['activo' => false]);
-        $this->get('/historial-asistencia')->assertSee('Modificar correo')->assertSee('destino@example.com');
+        $this->get('/historial-asistencia')->assertSee('Correo de destino')->assertSee('No, solo por esta vez');
         $mensajes = [];
         Event::listen(function (MessageSending $e) use (&$mensajes) {
             $mensajes[] = $e->message;
         });
         $datos = ['cantidad' => 1, 'destino' => 'destino@example.com', 'operacion' => (string) \Illuminate\Support\Str::uuid()];
         $url = '/historial-asistencia/correo?desde=2026-12-21&hasta=2026-12-21';
-        $this->post($url, ['destino' => 'otro@example.com'] + $datos)->assertSessionHasErrors('destino');
+        $this->post($url, ['destino' => 'uno@example.com, dos@example.com'] + $datos)->assertSessionHasErrors('destino');
         $this->post($url, ['cantidad' => 0] + $datos)->assertSessionHasErrors('cantidad');
-        $this->post($url, $datos)->assertSessionHas('estado');
+        $this->post($url, ['diario' => '0'] + $datos)->assertSessionHas('estado', 'Excel enviado a destino@example.com.');
+        $this->assertNull(ScheduledReportConfig::actual()->correo);
         $this->post($url, $datos)->assertSessionHasErrors('correo');
         $this->assertCount(1, $mensajes);
         $this->assertSame('destino@example.com', $mensajes[0]->getTo()[0]->getAddress());
@@ -295,11 +293,40 @@ class HistorialTest extends TestCase
         $this->get('/historial-asistencia?desde=2026-12-22')->assertSee('Enviar prueba');
         $this->post('/historial-asistencia/correo?desde=2026-12-22', [
             'cantidad' => 0, 'operacion' => (string) \Illuminate\Support\Str::uuid(),
-        ] + $datos)->assertSessionHas('estado', 'Correo de prueba enviado.');
+        ] + $datos)->assertSessionHas('estado', 'Correo de prueba enviado a destino@example.com.');
         $this->assertCount(2, $mensajes);
         $this->assertSame([], $mensajes[1]->getAttachments());
         $this->actingAs($this->crearUsuario('coordinador'));
         $this->post($url, $datos)->assertForbidden();
+    }
+
+    public function test_el_correo_del_envio_manual_puede_quedar_para_el_diario(): void
+    {
+        $enviados = 0;
+        Event::listen(function (MessageSending $e) use (&$enviados) {
+            $enviados++;
+        });
+        $url = '/historial-asistencia/correo?desde=2026-12-21&hasta=2026-12-21';
+        $datos = fn (array $mas = []) => $mas + ['cantidad' => 1, 'destino' => 'jefatura@example.com', 'diario' => '1',
+            'operacion' => (string) \Illuminate\Support\Str::uuid()];
+
+        // Sin la contraseña no se envía ni se guarda nada, y el diálogo vuelve a abrirse con lo escrito.
+        $this->post($url, $datos())->assertSessionHasErrors('current_password');
+        $this->from('/historial-asistencia')->followingRedirects()->post($url, $datos(['current_password' => 'incorrecta']))
+            ->assertSee('data-abrir-al-cargar', false)->assertSee('value="jefatura@example.com"', false);
+        $this->assertSame([0, null], [$enviados, ScheduledReportConfig::actual()->correo]);
+
+        $this->post($url, $datos(['current_password' => 'clave-de-prueba']))
+            ->assertSessionHas('estado', 'Excel enviado a jefatura@example.com. También lo recibirá todos los días a las 06:00.');
+        $config = ScheduledReportConfig::actual();
+        $this->assertSame([1, 'jefatura@example.com', true], [$enviados, $config->correo, $config->activo]);
+
+        // Con un envío diario sin confirmar no se puede cambiar su destino, pero sí enviar una vez.
+        $config->forceFill(['en_proceso' => ['inicio' => 'x', 'versiones' => []]])->save();
+        $otro = ['destino' => 'otro@example.com', 'current_password' => 'clave-de-prueba'];
+        $this->post($url, $datos($otro))->assertSessionHasErrors('diario');
+        $this->post($url, $datos(['diario' => '0'] + $otro))->assertSessionHasNoErrors();
+        $this->assertSame([2, 'jefatura@example.com'], [$enviados, ScheduledReportConfig::actual()->correo]);
     }
 
     public function test_aviso_correo_de_recuperacion_hasta_confirmarlo(): void

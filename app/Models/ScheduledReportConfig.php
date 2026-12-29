@@ -3,8 +3,10 @@
 namespace App\Models;
 
 use App\Casts\FechaHoraChile;
+use App\Support\Actividad;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 class ScheduledReportConfig extends Model
@@ -23,6 +25,24 @@ class ScheduledReportConfig extends Model
     public static function actual(): self
     {
         return self::find(1) ?? (new self)->forceFill(['id' => 1]);
+    }
+
+    /** Cambia el destino del envío diario. Devuelve false si hay un envío en curso o sin confirmar. */
+    public static function usarCorreo(string $correo, bool $activar = false): bool
+    {
+        return (bool) Cache::lock('correo-asistencia', 900)->get(fn () => DB::transaction(function () use ($correo, $activar) {
+            $config = self::actual();
+            if ($config->en_proceso) {
+                return false;
+            }
+            $config->correo = $correo;
+            $config->activo = $config->activo || $activar;
+            $config->limpiarError();
+            $config->save();
+            Actividad::registrar('asistencia.configurar_correo', $config, ['activo' => $config->activo, 'hora' => $config->hora]);
+
+            return true;
+        }));
     }
 
     public function confirmar(): void

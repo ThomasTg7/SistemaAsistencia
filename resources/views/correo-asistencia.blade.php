@@ -48,7 +48,7 @@
                 @endif
                 <h2>Qué recibe el destinatario</h2>
                 <p>Un ZIP sin contraseña con un Excel de las jornadas nuevas o corregidas de todas las empresas hasta ayer, incluidas las incompletas y anuladas. Si sigue abierto un turno nocturno, el envío espera al cierre.</p>
-                <p>Sin cambios no se envía nada. Desde Historial puedes enviar un Excel manualmente, incluso con el envío diario pausado. Al activar o cambiar el correo, el destinatario recibirá todo lo pendiente desde que se habilitó esta función, incluso durante las pausas. Si ya pasó la hora, puede enviarse de inmediato.</p>
+                <p>Sin cambios no se envía nada. Desde Historial puedes enviar un Excel a cualquier correo, incluso con el envío diario pausado. Al activar o cambiar el correo, el destinatario recibirá todo lo pendiente desde que se habilitó esta función, incluso durante las pausas. Si ya pasó la hora, puede enviarse de inmediato.</p>
                 <p>Para recuperar tu contraseña, confirma tu dirección personal en <a class="enlace" href="{{ route('cuenta') }}">Mi cuenta</a>.</p>
             </section>
         </div>

@@ -59,7 +59,7 @@ Los límites están incluidos.
 
 ### Horas extra
 
-`horas_extra` vale 1 si hubo Extra y 0 si no. El sistema no calcula cuántas horas fueron: la cantidad se decide fuera de la aplicación. La hora de la marca queda guardada.
+`horas_extra` vale 1 si hubo Extra y 0 si no. El sistema no calcula cuántas horas fueron: la cantidad se decide fuera de la aplicación. La hora de la marca queda guardada. Si se marcó antes del fin del turno, la celda del Excel lleva un comentario con la hora y la anticipación.
 
 ### Jornada completa
 

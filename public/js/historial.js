@@ -65,3 +65,23 @@ formExcel?.addEventListener('click', (evento) => {
 });
 formExcel?.addEventListener('input', () => marcarRango(null));
 formExcel?.addEventListener('submit', () => formExcel.closest('dialog').close());
+
+// Envío por correo: si no es el correo del envío diario, pregunta si también se usará cada día.
+const formCorreo = document.getElementById('form-correo');
+if (formCorreo) {
+    const pregunta = document.getElementById('correo-diario');
+    const detalle = document.getElementById('correo-diario-detalle');
+    const preguntar = () => {
+        const { destino, diario, current_password: clave } = formCorreo.elements;
+        formCorreo.querySelector('[type=submit]').disabled = false; // Al volver atrás puede seguir desactivado.
+        pregunta.hidden = pregunta.disabled = destino.value.trim().toLowerCase() === formCorreo.dataset.diario.toLowerCase();
+        const usarSiempre = !pregunta.disabled && diario.value === '1';
+        detalle.hidden = !usarSiempre;
+        clave.disabled = !usarSiempre;
+        clave.required = usarSiempre;
+    };
+    formCorreo.addEventListener('input', preguntar);
+    formCorreo.addEventListener('reset', () => setTimeout(preguntar)); // Al abrir, después de vaciarse.
+    formCorreo.addEventListener('submit', () => { formCorreo.querySelector('[type=submit]').disabled = true; });
+    preguntar();
+}

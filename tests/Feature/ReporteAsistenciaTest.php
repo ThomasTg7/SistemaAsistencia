@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Asistencia\AdjuntoAsistencia;
 use App\Asistencia\OrigenMarca;
 use App\Asistencia\RegistrarMarca;
 use App\Asistencia\ReporteAsistencia;
@@ -13,7 +14,9 @@ use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use PhpOffice\PhpSpreadsheet\Cell\DataType;
+use PhpOffice\PhpSpreadsheet\IOFactory;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use Tests\Concerns\CreaAsistencia;
 use Tests\TestCase;
 
@@ -105,6 +108,36 @@ class ReporteAsistenciaTest extends TestCase
         $libro = app(ReporteAsistencia::class)->excel();
         foreach (['Cuenta de asistencias' => 'J2', 'Registro Bruto' => 'J2', 'Hoja Optimizada' => 'G2'] as $nombre => $celda) {
             $this->assertSame(1, $libro->getSheetByName($nombre)->getCell($celda)->getValue(), $nombre);
+        }
+    }
+
+    public function test_comenta_la_extra_marcada_antes_del_fin_del_turno_sin_cambiar_su_valor(): void
+    {
+        $anticipada = $this->noche('2026-12-20', '00:45')->loadCount('correcciones');
+        $normal = $this->noche('2026-12-21', '01:00')->loadCount('correcciones');
+        $texto = 'Extra marcada a las 00:45, 15 min antes del fin del turno (01:00). Revisar si corresponde.';
+        $archivo = tempnam(sys_get_temp_dir(), 'prueba-');
+        $zip = tempnam(sys_get_temp_dir(), 'prueba-');
+        try {
+            // Se lee el archivo guardado, que es lo que abre la persona. La jornada más reciente va primero.
+            (new Xlsx(app(ReporteAsistencia::class)->excel()))->save($archivo);
+            $libro = IOFactory::load($archivo);
+            foreach (['Registro Bruto' => 'J', 'Hoja Optimizada' => 'G'] as $nombre => $columna) {
+                $hoja = $libro->getSheetByName($nombre);
+                $this->assertSame([$columna.'3'], array_keys($hoja->getComments()), $nombre);
+                $this->assertSame($texto, $hoja->getComment($columna.'3')->getText()->getPlainText(), $nombre);
+                $this->assertEquals([1, 1], [$hoja->getCell($columna.'2')->getValue(), $hoja->getCell($columna.'3')->getValue()], $nombre);
+            }
+
+            file_put_contents($zip, app(AdjuntoAsistencia::class)->generar(collect([$anticipada, $normal]), CarbonImmutable::now()));
+            file_put_contents($archivo, file_get_contents("zip://$zip#Asistencia.xlsx"));
+            $hoja = IOFactory::load($archivo)->getActiveSheet();
+            $this->assertSame(['K2'], array_keys($hoja->getComments()));
+            $this->assertSame($texto, $hoja->getComment('K2')->getText()->getPlainText());
+            $this->assertEquals(1, $hoja->getCell('K2')->getValue());
+        } finally {
+            unlink($archivo);
+            unlink($zip);
         }
     }
 

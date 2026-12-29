@@ -100,6 +100,8 @@ input[readonly] { background: var(--fondo); }
 input[type=file] { padding: 11px 12px; }
 .casilla { display: flex; align-items: center; gap: 12px; min-height: 44px; }
 .casilla input { width: 22px; min-height: 22px; accent-color: var(--marca); }
+.opciones { min-width: 0; margin: 0; padding: 0; border: 0; }
+.opciones legend { padding: 0; font-weight: 600; }
 .dos { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: start; }
 .tres { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; align-items: end; }
 .tres input { padding: 0 4px; text-align: center; font-weight: 700; }

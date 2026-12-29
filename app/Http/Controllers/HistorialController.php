@@ -46,7 +46,7 @@ class HistorialController extends Controller
         $jornadas = (clone $consulta)->with(['correcciones', 'marcas'])->paginate(50)->withQueryString();
 
         return view('historial_asistencia', [
-            'destino' => $request->user()->can('administrar') ? ScheduledReportConfig::actual()->correo : null,
+            'envio' => $request->user()->can('administrar') ? ScheduledReportConfig::actual() : null,
             'temporadas' => DB::table('temporadas')->orderByDesc('desde')->get(),
             'filtros' => $filtros,
             'empresas' => Empresa::with(['turnos' => fn ($q) => $q->orderBy('hora_entrada')])->orderBy('nombre')->get(),
@@ -96,17 +96,26 @@ class HistorialController extends Controller
         return $this->descargar($filtros, 'Asistencia_'.Str::slug($empresa, '_'));
     }
 
+    /** Envía una vez al correo escrito. Solo si se pide, ese correo queda también para el envío diario. */
     public function enviarCorreo(Request $request): RedirectResponse
     {
         $filtros = $this->filtros($request);
+        $diario = $request->boolean('diario');
         $datos = $request->validate([
-            'destino' => 'required|string|email:rfc',
+            'destino' => 'required|string|email:rfc|max:254',
             'cantidad' => 'required|integer|min:0',
             'operacion' => 'required|uuid',
+            'diario' => 'sometimes|boolean',
+            // Cambiar el envío diario exige la contraseña, igual que en Correo de asistencia.
+            'current_password' => $diario ? ['required', 'string', 'current_password'] : ['nullable'],
+        ], [
+            'destino.email' => 'Escribe una sola dirección válida.',
+            'current_password.required' => 'Escribe tu contraseña para guardar el envío diario.',
+            'current_password.current_password' => 'La contraseña actual es incorrecta.',
         ]);
-        $destino = ScheduledReportConfig::actual()->correo;
-        if (! $destino || $destino !== $datos['destino']) {
-            return back()->withErrors(['destino' => 'El correo de confianza cambió. Confirma nuevamente el destino.']);
+        $destino = $datos['destino'];
+        if ($diario && ScheduledReportConfig::actual()->en_proceso) {
+            return back()->withInput()->withErrors(['diario' => 'Hay un envío diario en curso o sin confirmar. Elige «No, solo por esta vez» o revísalo en Correo de asistencia.']);
         }
         $cantidad = (int) $datos['cantidad'];
         if ($cantidad !== $this->reporte->consulta($filtros)->count()) {
@@ -147,9 +156,16 @@ class HistorialController extends Controller
         if (! $envio) {
             return back()->withErrors(['correo' => 'No se pudo confirmar el envío. Revisa la bandeja antes de volver a intentarlo.']);
         }
-        Actividad::registrar($cantidad ? 'asistencia.enviar_excel' : 'asistencia.probar_correo', null, ['jornadas' => $cantidad]);
+        Actividad::registrar($cantidad ? 'asistencia.enviar_excel' : 'asistencia.probar_correo', null, ['jornadas' => $cantidad, 'destino' => $destino]);
 
-        return back()->with('estado', $cantidad ? 'Excel enviado al correo de confianza.' : 'Correo de prueba enviado.');
+        $estado = ($cantidad ? 'Excel enviado a ' : 'Correo de prueba enviado a ').$destino.'.';
+        if ($diario) {
+            $estado .= ScheduledReportConfig::usarCorreo($destino, activar: true)
+                ? ' También lo recibirá todos los días a las '.ScheduledReportConfig::actual()->hora.'.'
+                : ' No se pudo guardar para el envío diario. Configúralo en Correo de asistencia.';
+        }
+
+        return back()->with('estado', $estado);
     }
 
     /** @return array<string, mixed> Solo los filtros con valor. */

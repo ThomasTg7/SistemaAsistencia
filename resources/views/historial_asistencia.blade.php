@@ -245,25 +245,32 @@
 
     @if($exportar)
         @can('administrar')
-            <dialog id="dialogo-correo" aria-labelledby="titulo-correo">
+            @php($errorEnvio = $errors->first('destino') ?: $errors->first('current_password') ?: $errors->first('diario'))
+            <dialog id="dialogo-correo" aria-labelledby="titulo-correo" @if($errorEnvio) data-abrir-al-cargar @endif>
                 <h2 id="titulo-correo">{{ $totales['jornadas'] ? 'Enviar Excel por correo' : 'Enviar correo de prueba' }}</h2>
-                <form method="POST" action="{{ route('historial.correo', $filtros) }}" class="campos">
+                <form method="POST" action="{{ route('historial.correo', $filtros) }}" class="campos" id="form-correo" data-diario="{{ $envio->correo }}">
                     @csrf
-                    <p>Correo de confianza<br><strong style="overflow-wrap:anywhere">{{ $destino ?: 'Sin configurar' }}</strong></p>
-                    <a class="b claro" href="{{ route('ajustes.correo') }}">{{ $destino ? 'Modificar correo' : 'Configurar correo' }}</a>
+                    <label>Correo de destino <input type="email" name="destino" maxlength="254" required autocomplete="email" placeholder="nombre@empresa.cl" value="{{ old('destino', $envio->correo) }}"></label>
+                    <fieldset class="opciones" id="correo-diario">
+                        <legend>¿Usar este correo también para el envío diario?</legend>
+                        <label class="casilla"><input type="radio" name="diario" value="0" @checked(!old('diario'))> No, solo por esta vez</label>
+                        <label class="casilla"><input type="radio" name="diario" value="1" @checked(old('diario'))> Sí, usarlo todos los días</label>
+                        <div class="campos" id="correo-diario-detalle" hidden>
+                            <p>{{ $envio->activo ? 'El envío diario seguirá' : 'Se activará el envío diario' }} a las {{ $envio->hora }}, con las jornadas nuevas o corregidas de todas las empresas. El primero incluye todo lo pendiente.@if($envio->correo) Reemplazará a <strong style="overflow-wrap:anywhere">{{ $envio->correo }}</strong>.@endif</p>
+                            <label>Contraseña de tu cuenta <input type="password" name="current_password" autocomplete="current-password"></label>
+                        </div>
+                    </fieldset>
                     <p><strong>{{ $titulo }}</strong><br>{{ implode(' · ', array_diff_key($activos, ['fechas' => true, 'todos' => true])) }}</p>
                     @if($totales['jornadas'])
                         <p>Se enviará un Excel sin contraseña con {{ $totales['jornadas'] }} {{ $totales['jornadas'] === 1 ? 'jornada' : 'jornadas' }} de todas las páginas que coinciden con tus filtros. Incluye nombres, RUT y horarios.</p>
                     @else
                         <p>No hay asistencias con estos filtros. Se enviará un mensaje de prueba sin archivos ni datos personales.</p>
                     @endif
+                    <p class="error" role="alert">{{ $errorEnvio }}</p>
+                    <input type="hidden" name="cantidad" value="{{ $totales['jornadas'] }}">
+                    <input type="hidden" name="operacion" value="{{ \Illuminate\Support\Str::uuid() }}">
                     <div class="guardar">
-                        @if($destino)
-                            <input type="hidden" name="destino" value="{{ $destino }}">
-                            <input type="hidden" name="cantidad" value="{{ $totales['jornadas'] }}">
-                            <input type="hidden" name="operacion" value="{{ \Illuminate\Support\Str::uuid() }}">
-                            <button type="submit" class="b">{{ $totales['jornadas'] ? 'Enviar Excel' : 'Enviar prueba' }}</button>
-                        @endif
+                        <button type="submit" class="b">{{ $totales['jornadas'] ? 'Enviar Excel' : 'Enviar prueba' }}</button>
                         <button type="button" class="b claro" data-cerrar>Cancelar</button>
                     </div>
                 </form>

@@ -33,6 +33,7 @@ final class AdjuntoAsistencia
             foreach ($fila as $k => $valor) {
                 $hoja->setCellValueExplicit([$k + 1, $i + 2], $valor, is_int($valor) ? DataType::TYPE_NUMERIC : DataType::TYPE_STRING);
             }
+            ReporteAsistencia::comentarExtraAnticipada($hoja, 'K'.($i + 2), $j);
         }
         $hoja->setAutoFilter('A1:M'.($jornadas->count() + 1));
         $archivo = tempnam(sys_get_temp_dir(), 'asist-');

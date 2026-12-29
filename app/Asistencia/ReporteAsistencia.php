@@ -87,6 +87,8 @@ final class ReporteAsistencia
                 (int) ($jornada->salida_at !== null),
                 $jornada->horas_extra,
             ]);
+            self::comentarExtraAnticipada($bruto, "J$fila", $jornada);
+            self::comentarExtraAnticipada($optimizada, "G$fila", $jornada);
             $fila++;
 
             $conJornada[$jornada->trabajador_id] = true;
@@ -113,6 +115,20 @@ final class ReporteAsistencia
         $libro->setActiveSheetIndex(0);
 
         return $libro;
+    }
+
+    /** Avisa con un comentario de Excel que la extra se marcó antes del fin del turno. El valor de la celda no cambia. */
+    public static function comentarExtraAnticipada(Worksheet $hoja, string $celda, Jornada $jornada): void
+    {
+        $marca = $jornada->extra_at?->startOfMinute();
+        if ($marca === null || $marca >= $jornada->fin_programado) {
+            return;
+        }
+        $minutos = (int) $marca->diffInMinutes($jornada->fin_programado);
+        $antes = $minutos < 60 ? "$minutos min" : intdiv($minutos, 60).' h '.($minutos % 60).' min';
+        $hoja->getComment($celda)->setAuthor('Asistencia')->setWidth('220pt')->setHeight('60pt')->getText()->createText(
+            "Extra marcada a las {$marca->format('H:i')}, $antes antes del fin del turno ({$jornada->fin_programado->format('H:i')}). Revisar si corresponde."
+        );
     }
 
     /**

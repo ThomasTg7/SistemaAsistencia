@@ -79,20 +79,7 @@ class ReporteCorreoController extends Controller
             return redirect()->route('cuenta')->withErrors(['correo' => 'Primero confirma tu correo de recuperación.']);
         }
 
-        $guardado = Cache::lock('correo-asistencia', 900)->get(fn () => DB::transaction(function () use ($cuenta) {
-            $config = ScheduledReportConfig::actual();
-            if ($config->en_proceso) {
-                return false;
-            }
-            $config->correo = $cuenta->email;
-            $config->limpiarError();
-            $config->save();
-            Actividad::registrar('asistencia.configurar_correo', $config, ['activo' => $config->activo, 'hora' => $config->hora]);
-
-            return true;
-        }));
-
-        return $guardado
+        return ScheduledReportConfig::usarCorreo($cuenta->email)
             ? redirect()->route('cuenta')->with('estado', 'Los envíos de asistencia llegarán a '.$cuenta->email.'.')
             : redirect()->route('cuenta')->withErrors(['correo' => 'Hay un envío en curso o sin confirmar. Revísalo en Correo de asistencia antes de cambiar el destino.']);
     }
