@@ -4,11 +4,13 @@ namespace App\Personas;
 
 use App\Models\Empresa;
 use App\Models\Trabajador;
+use App\Models\Turno;
+use App\Support\Actividad;
 use App\Support\Rut;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use PhpOffice\PhpSpreadsheet\Cell\Cell;
 use PhpOffice\PhpSpreadsheet\IOFactory;
@@ -24,54 +26,122 @@ final class ImportarPersonas
     /** @var Collection<string, Collection<int, Empresa>> */
     private Collection $empresas;
 
-    /**
-     * @return array{nuevas: list<array<string, mixed>>, existentes: list<string>, inactivas: list<array<string,mixed>>, errores: list<array{fila: int, nombre: string, mensaje: string}>}
-     *
-     * @throws ValidationException
-     */
-    public function leer(string $ruta): array
+    public function leer(string $ruta, bool $editable = false): array
     {
-        $filas = $this->filas($ruta);
+        [$filas, $extras, $omitidas, $formulas] = $this->filas($ruta, $editable);
+        $resultado = $this->evaluar($filas);
+        if ($editable) {
+            $resultado['editor'] = [
+                'filas' => $filas, 'extras' => $extras, 'omitidas' => $omitidas, 'formulas' => $formulas,
+                'titulos' => ColumnasPersona::titulos(),
+                'empresas' => $this->empresas->flatten(1)->map(fn ($e) => [
+                    'nombre' => $e->nombre, 'turnos' => $e->turnos->pluck('nombre'),
+                ])->values(),
+            ];
+        }
+
+        return $resultado;
+    }
+
+    /** Solo se aceptan valores de la planilla. IDs, permisos y estados se resuelven de nuevo. */
+    public function preparar(array $filas): array
+    {
+        $campos = ColumnasPersona::titulos();
+        foreach ($filas as $n => &$fila) {
+            if (! is_int($n) || $n < 2 || $n > 1048576 || ! is_array($fila) || array_diff_key($fila, $campos)) {
+                $this->rechazar('La revisión contiene una fila o columna desconocida.');
+            }
+            foreach ($fila as &$valor) {
+                if ($valor !== null && (! is_string($valor) || mb_strlen($valor) > 32767)) {
+                    $this->rechazar("Revisa los datos de la fila $n.");
+                }
+                $valor = trim($valor ?? '');
+                if ($valor === '') {
+                    $valor = null;
+                }
+            }
+            unset($valor);
+        }
+        unset($fila);
+        ksort($filas);
+
+        return $filas;
+    }
+
+    public function evaluar(array $filas): array
+    {
         $this->empresas = Empresa::where('is_active', true)->with(['turnos' => fn ($q) => $q->where('activo', true)])->get()
             ->groupBy(fn (Empresa $e) => ColumnasPersona::clave($e->nombre));
-        $registrados = Trabajador::get(['id', 'rut', 'activo', 'empresa_id', 'turno_id'])->keyBy('rut');
-        $privados = array_diff(array_keys(ReglasPersona::datos()), ['nombres', 'apellidos', 'fecha_ingreso']);
+        $ruts = array_map(fn ($fila) => Rut::normalizar($fila['rut'] ?? ''), $filas);
+        $registrados = Trabajador::select(Trabajador::CAMPOS_OPERATIVOS)->with(['empresa:id,nombre', 'turnoHabitual:id,nombre'])
+            ->withMax('periodosActividad', 'fecha_retiro')
+            ->whereIn('rut', $ruts)->get()->keyBy('rut');
+        $privados = array_flip(Trabajador::CAMPOS_PRIVADOS);
         $puedePrivados = auth()->user()->can('personas.datos_privados');
-
-        $resultado = ['nuevas' => [], 'existentes' => [], 'inactivas' => [], 'errores' => []];
+        $resultado = ['nuevas' => [], 'existentes' => [], 'inactivas' => [], 'errores' => [], 'revision' => []];
         $vistos = [];
         foreach ($filas as $numero => $fila) {
             $fila['rut'] = Rut::normalizar($fila['rut'] ?? '');
+            $fila['fecha_ingreso'] = $this->fecha($fila['fecha_ingreso'] ?? null);
+            if (isset($fila['sistema_salud'])) {
+                $fila['sistema_salud'] = Str::upper(Str::ascii($fila['sistema_salud']));
+            }
             $nombre = trim(($fila['nombres'] ?? '').' '.($fila['apellidos'] ?? '')) ?: $fila['rut'];
-
             $persona = $registrados->get($fila['rut']);
-            if (isset($vistos[$fila['rut']])) {
-                $error = "El RUT está repetido en la fila {$vistos[$fila['rut']]}.";
-            } elseif ($persona?->activo) {
-                $vistos[$fila['rut']] = $numero;
-                $resultado['existentes'][] = $nombre;
-
-                continue;
-            } elseif (! $puedePrivados && array_filter(array_intersect_key($fila, array_flip($privados)), fn ($v) => $v !== null)) {
-                $error = 'Quita los datos privados o pide a Administración que importe esta fila.';
-            } else {
-                $error = $this->revisar($fila);
-                if (! $error && $persona && ($persona->empresa_id !== $fila['empresa_id'] || $persona->turno_id !== $fila['turno_id'])) {
-                    $error = 'La ficha inactiva tiene otra empresa o turno. Revísala antes del reingreso.';
+            $avisos = $errores = [];
+            foreach (['nombres', 'apellidos'] as $campo) {
+                if (isset($fila[$campo]) && (! preg_match('/\pL/u', $fila[$campo]) || preg_match('/\d/u', $fila[$campo]))) {
+                    $avisos[$campo] = "Revisa los $campo. Hay números o faltan letras.";
                 }
             }
-            if ($error !== null) {
-                $resultado['errores'][] = ['fila' => $numero, 'nombre' => $nombre, 'mensaje' => $error];
-
-                continue;
-            }
-            $vistos[$fila['rut']] = $numero;
             if ($persona) {
-                $resultado['inactivas'][] = ['id' => $persona->id, 'nombre' => $nombre, 'fecha_ingreso' => $fila['fecha_ingreso'],
-                    'empresa_id' => $persona->empresa_id, 'turno_id' => $persona->turno_id];
-            } else {
-                $resultado['nuevas'][] = $fila;
+                $real = trim($persona->nombres.' '.$persona->apellidos);
+                if (ColumnasPersona::clave($real) !== ColumnasPersona::clave($nombre)) {
+                    $avisos['rut'] = "Este RUT figura como $real. Se conservará la ficha registrada.";
+                }
+                if ($persona->activo) {
+                    foreach (['empresa' => $persona->empresa?->nombre, 'turno' => $persona->turnoHabitual?->nombre,
+                        'fecha_ingreso' => substr($persona->fecha_ingreso, 0, 10)] as $campo => $actual) {
+                        if (isset($fila[$campo]) && ColumnasPersona::clave($actual ?? '') !== ColumnasPersona::clave($fila[$campo])) {
+                            $avisos[$campo] = ColumnasPersona::titulos()[$campo]." en la ficha: $actual. Se conservará este valor.";
+                        }
+                    }
+                }
             }
+            if (isset($vistos[$fila['rut']])) {
+                $errores['rut'] = "El RUT está repetido en la fila {$vistos[$fila['rut']]}.";
+            }
+            if (! $persona?->activo) {
+                if (! $puedePrivados && array_filter(array_intersect_key($fila, $privados), fn ($v) => $v !== null)) {
+                    $errores['privados'] = 'Quita los datos privados o pide a Administración que importe esta fila.';
+                }
+                $errores += $this->revisar($fila);
+                $retiro = $persona?->periodos_actividad_max_fecha_retiro;
+                if ($persona && ! isset($errores['fecha_ingreso']) && (! $retiro || $fila['fecha_ingreso'] < substr($retiro, 0, 10))) {
+                    $errores['fecha_ingreso'] = $retiro ? "El reingreso debe ser el $retiro o después." : 'Revisa el retiro pendiente en la ficha.';
+                }
+                if ($persona && isset($fila['turno_id']) && ($persona->empresa_id !== $fila['empresa_id'] || $persona->turno_id !== $fila['turno_id'])) {
+                    $errores['turno'] = 'La ficha inactiva tiene otra empresa o turno. Revísala antes del reingreso.';
+                }
+            }
+            $estado = 'error';
+            if ($errores) {
+                $resultado['errores'][] = ['fila' => $numero, 'nombre' => $nombre, 'mensaje' => reset($errores)];
+            } else {
+                $vistos[$fila['rut']] = $numero;
+                if ($persona?->activo) {
+                    $estado = 'existente';
+                    $resultado['existentes'][] = $nombre;
+                } elseif ($persona) {
+                    $estado = 'reingreso';
+                    $resultado['inactivas'][] = ['id' => $persona->id, 'nombre' => $nombre, 'fecha_ingreso' => $fila['fecha_ingreso'],
+                        'empresa_id' => $persona->empresa_id, 'turno_id' => $persona->turno_id];
+                } else {
+                    $estado = 'nueva';
+                    $resultado['nuevas'][] = $fila;
+                }
+            }
+            $resultado['revision'][$numero] = compact('estado', 'errores', 'avisos');
         }
 
         return $resultado;
@@ -82,24 +152,37 @@ final class ImportarPersonas
     {
         DB::transaction(function () use ($nuevas) {
             $empresas = Empresa::whereIn('id', array_column($nuevas, 'empresa_id'))->where('is_active', true)->orderBy('id')->sharedLock()->pluck('id');
-            $turnos = \App\Models\Turno::whereIn('id', array_column($nuevas, 'turno_id'))->where('activo', true)->orderBy('id')->sharedLock()->pluck('empresa_id', 'id');
+            $turnos = Turno::whereIn('id', array_column($nuevas, 'turno_id'))->where('activo', true)->orderBy('id')->sharedLock()->pluck('empresa_id', 'id');
             foreach ($nuevas as $persona) {
                 if (! $empresas->contains($persona['empresa_id']) || $turnos->get($persona['turno_id']) !== $persona['empresa_id']) {
                     $this->rechazar('La empresa o el turno cambió. Vuelve a revisar la planilla.');
                 }
                 Trabajador::create($persona);
             }
-            \App\Support\Actividad::registrar('Personas importadas', null, ['cantidad' => count($nuevas)]);
+            Actividad::registrar('Personas importadas', null, ['cantidad' => count($nuevas)]);
         });
     }
 
-    /** Primer error de la fila, o null. Si está bien, agrega empresa_id y turno_id. */
-    private function revisar(array &$fila): ?string
+    private function revisar(array &$fila): array
+    {
+        $errores = [];
+        if ($error = $this->asignar($fila)) {
+            $errores[isset($fila['empresa_id']) ? 'turno' : 'empresa'] = $error;
+        }
+        if (empty($fila['turno'])) {
+            $errores['turno'] = 'Falta el turno.';
+        }
+        $mensajes = Validator::make($fila, ['rut' => ReglasPersona::rut()] + ReglasPersona::datos(), ReglasPersona::MENSAJES)->errors();
+
+        return $errores + array_map(fn ($lista) => $lista[0], $mensajes->toArray());
+    }
+
+    private function asignar(array &$fila): ?string
     {
         $empresa = trim($fila['empresa'] ?? '');
         $turno = trim($fila['turno'] ?? '');
-        if ($empresa === '' || $turno === '') {
-            return $empresa === '' ? 'Falta la empresa.' : 'Falta el turno.';
+        if ($empresa === '') {
+            return 'Falta la empresa.';
         }
         $empresas = $this->empresas->get(ColumnasPersona::clave($empresa));
         if ($empresas === null) {
@@ -110,6 +193,9 @@ final class ImportarPersonas
             return 'Hay varias empresas con un nombre similar. Escribe el nombre exacto de la empresa.';
         }
         $fila['empresa_id'] = $modelo->id;
+        if ($turno === '') {
+            return 'Falta el turno.';
+        }
         $clave = ColumnasPersona::clave($turno);
         $turnos = $modelo->turnos->filter(fn ($t) => ColumnasPersona::clave($t->nombre) === $clave);
         if ($turnos->isEmpty()) {
@@ -120,7 +206,7 @@ final class ImportarPersonas
             return 'Hay varios turnos con un nombre similar. Escribe el nombre exacto del turno.';
         }
 
-        return Validator::make($fila, ['rut' => ReglasPersona::rut()] + ReglasPersona::datos(), ReglasPersona::MENSAJES)->errors()->first() ?: null;
+        return null;
     }
 
     /** Si dos nombres se normalizan igual, nunca asignar el último por defecto. */
@@ -129,31 +215,51 @@ final class ImportarPersonas
         return $grupo->count() === 1 ? $grupo->first() : $grupo->first(fn ($item) => $item->nombre === $nombre);
     }
 
-    /** @return array<int, array<string, ?string>> Filas con datos, por número de fila del Excel. */
-    private function filas(string $ruta): array
+    private function filas(string $ruta, bool $editable): array
     {
         $hoja = $this->abrir($ruta);
-        [$inicio, $columnas] = $this->encabezado($hoja);
+        [$inicio, $columnas, $omitidas] = $this->encabezado($hoja, $editable);
         $titulos = ColumnasPersona::titulos();
-        if ($faltan = array_diff(ColumnasPersona::OBLIGATORIAS, $columnas)) {
+        if (! $editable && ($faltan = array_diff(ColumnasPersona::OBLIGATORIAS, $columnas))) {
             $this->rechazar('Faltan columnas: '.implode(', ', array_map(fn ($c) => $titulos[$c], $faltan)).'.');
         }
 
-        $filas = [];
-        for ($n = $inicio + 1; $n <= $hoja->getHighestDataRow(); $n++) {
-            $fila = [];
-            foreach ($columnas as $letra => $campo) {
-                $fila[$campo] = $this->texto($hoja->getCell("$letra$n"), $campo);
+        $filas = $extras = $formulas = [];
+        $fin = $hoja->getHighestDataRow();
+        for ($n = $inicio + 1; $n <= $fin; $n++) {
+            $fila = array_fill_keys($columnas, null);
+            $extra = [];
+            foreach ($columnas + $omitidas as $letra => $titulo) {
+                $campo = $columnas[$letra] ?? null;
+                if (! $hoja->cellExists("$letra$n")) {
+                    continue;
+                }
+                $celda = $hoja->getCell("$letra$n");
+                $valor = $this->texto($celda, $campo ?? '');
+                if ($celda->isFormula() && $valor === null) {
+                    $formulas[$n][$campo ?? $letra] = $letra.$n;
+                }
+                if ($campo === null) {
+                    $extra[$letra] = $valor;
+                } else {
+                    $fila[$campo] = $valor;
+                }
             }
-            if (array_filter($fila, fn ($v) => $v !== null)) {
+            if (isset($formulas[$n]) || array_filter($fila + $extra, fn ($v) => $v !== null)) {
                 $filas[$n] = $fila;
+                if ($extra) {
+                    $extras[$n] = $extra;
+                }
             }
             if (count($filas) > self::MAXIMO) {
                 $this->rechazar('El Excel supera las '.self::MAXIMO.' personas. Divídelo en varios archivos.');
             }
         }
+        if (! $filas) {
+            $this->rechazar('El Excel no tiene personas.');
+        }
 
-        return $filas ?: $this->rechazar('El Excel no tiene personas.');
+        return [$filas, $extras, $omitidas, $formulas];
     }
 
     private function abrir(string $ruta): Worksheet
@@ -175,20 +281,32 @@ final class ImportarPersonas
         }
     }
 
-    /** @return array{int, array<string, string>} Fila de títulos, buscada entre las 10 primeras, y campo de cada columna. */
-    private function encabezado(Worksheet $hoja): array
+    /** Prioriza RUT y permite asignar un encabezado desconocido en el editor. */
+    private function encabezado(Worksheet $hoja, bool $editable): array
     {
+        $mejor = null;
         foreach ($hoja->getRowIterator(1, min(10, $hoja->getHighestDataRow())) as $fila) {
-            $columnas = [];
-            foreach ($fila->getCellIterator() as $celda) {
-                $campo = ColumnasPersona::campo((string) $this->texto($celda, ''));
+            $columnas = $omitidas = [];
+            $celdas = $fila->getCellIterator();
+            $celdas->setIterateOnlyExistingCells(true);
+            foreach ($celdas as $celda) {
+                $titulo = (string) $this->texto($celda, '');
+                $campo = ColumnasPersona::campo($titulo);
                 if ($campo !== null && ! in_array($campo, $columnas)) {
                     $columnas[$celda->getColumn()] = $campo;
+                } elseif ($editable && $titulo !== '') {
+                    $omitidas[$celda->getColumn()] = $titulo;
                 }
             }
             if (in_array('rut', $columnas)) {
-                return [$fila->getRowIndex(), $columnas];
+                return [$fila->getRowIndex(), $columnas, $omitidas];
             }
+            if ($editable && count($columnas) > count($mejor[1] ?? [])) {
+                $mejor = [$fila->getRowIndex(), $columnas, $omitidas];
+            }
+        }
+        if ($mejor) {
+            return $mejor;
         }
         $this->rechazar('No encontré la columna RUT. Usa la plantilla o revisa los títulos de tu Excel.');
     }
@@ -197,7 +315,7 @@ final class ImportarPersonas
     {
         // De una fórmula se usa el resultado que guardó Excel; nunca se calcula aquí.
         $valor = $celda->isFormula() ? $celda->getOldCalculatedValue() : $celda->getValue();
-        if ($campo === 'fecha_ingreso') {
+        if ($campo === 'fecha_ingreso' && is_numeric($valor) && ! is_string($valor)) {
             return $this->fecha($valor);
         }
         $texto = is_float($valor) && floor($valor) === $valor ? sprintf('%.0f', $valor) : trim((string) $valor);

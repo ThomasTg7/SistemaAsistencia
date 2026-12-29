@@ -3,6 +3,7 @@
 namespace App\Personas;
 
 use App\Models\Turno;
+use Illuminate\Support\Str;
 use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
 use PhpOffice\PhpSpreadsheet\Cell\DataType;
 use PhpOffice\PhpSpreadsheet\Cell\DataValidation;
@@ -46,6 +47,32 @@ final class PlantillaPersonas
         return $libro;
     }
 
+    /** El libro corregido se escribe como texto para conservar ceros y evitar ejecutar fórmulas. */
+    public function corregida(array $filas, array $revision): Spreadsheet
+    {
+        $libro = $this->excel();
+        $hoja = $libro->getSheetByName('Personas');
+        $numero = 1;
+        foreach ($filas as $n => $fila) {
+            $numero++;
+            foreach (array_keys(ColumnasPersona::titulos()) as $j => $campo) {
+                $celda = $hoja->getCell([$j + 1, $numero]);
+                if (isset($fila[$campo])) {
+                    $celda->setValueExplicit($fila[$campo], DataType::TYPE_STRING);
+                }
+                $error = $revision[$n]['errores'][$campo] ?? null;
+                $mensaje = $error ?? $revision[$n]['avisos'][$campo] ?? null;
+                if ($mensaje) {
+                    $celda->getStyle()->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()
+                        ->setARGB($error ? 'FFFFDAD5' : 'FFFFEDB4');
+                    $hoja->getComment($celda->getCoordinate())->getText()->createTextRun($mensaje);
+                }
+            }
+        }
+
+        return $libro;
+    }
+
     /** C y E comparan los nombres de empresa sin tildes para la lista de turnos. */
     private function listas(Worksheet $hoja): int
     {
@@ -76,7 +103,7 @@ final class PlantillaPersonas
 
     private function claveEmpresa(string $nombre): string
     {
-        return strtr(mb_strtoupper(\Illuminate\Support\Str::squish($nombre)), self::ACENTOS);
+        return strtr(mb_strtoupper(Str::squish($nombre)), self::ACENTOS);
     }
 
     private function desplegable(Worksheet $hoja, string $columna, string $formula, string $ayuda): void

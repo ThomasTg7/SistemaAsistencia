@@ -236,26 +236,51 @@
             </section>
             <section>
                 <h3>3. Revisa y confirma</h3>
-                <p>Al elegir el archivo verás un resumen. Solo se agregarán las personas nuevas sin errores. Las fichas activas no se modifican y los reingresos se confirman por separado.</p>
+                <p>Pulsa los avisos para corregir datos, asigna las columnas desconocidas o edita varias filas en grupo. Puedes descargar una copia antes de confirmar. Las fichas activas no se modifican y los reingresos se confirman por separado.</p>
             </section>
-            <div id="revision" class="revision" role="status"></div>
             <p class="error" role="alert"></p>
-            <div class="guardar"><button type="submit" class="b" disabled>Agregar personas</button><button type="button" class="b claro" data-cerrar>Cancelar</button></div>
-            @can('personas.estado')
-                <button class="b claro" id="reactivar-excel" type="submit" hidden>Confirmar solo reingresos</button>
-            @endcan
+            <div class="guardar"><button type="button" class="b claro" data-cerrar>Cancelar</button></div>
         </form>
+        <div id="revision" hidden data-reactivar="{{ $usuario->can('personas.estado') ? 1 : 0 }}">
+            <div class="xl-barra">
+                <strong id="xl-archivo"></strong>
+                <button type="button" class="enlace" id="xl-salir">Cambiar archivo</button>
+            </div>
+            <nav id="xl-filtros" aria-label="Filtrar filas"></nav>
+            <div id="xl-columnas"></div>
+            <div class="xl-barra">
+                <input type="search" id="xl-buscar" placeholder="Buscar nombre, RUT o fila" aria-label="Buscar en la planilla">
+                <button class="b claro" id="xl-lote">Corregir en grupo</button>
+                <button class="enlace" id="xl-deshacer">Deshacer</button>
+                <button class="enlace" id="xl-descargar">Descargar Excel</button>
+            </div>
+            <p id="xl-info" role="status"></p>
+            <p class="error" role="alert"></p>
+            <div id="xl-tabla"></div>
+            <div id="xl-paginas" class="xl-barra"></div>
+            <div class="guardar">
+                <div class="botones" id="xl-acciones"></div>
+                <button class="b claro" id="xl-cerrar">Cerrar</button>
+            </div>
+        </div>
+    </dialog>
+    <dialog id="xl-detalle" aria-labelledby="xl-titulo">
+        <h2 id="xl-titulo"></h2>
+        <div id="xl-contenido" class="campos"></div>
+        <div id="xl-pie" class="guardar"></div>
     </dialog>
 @endif
 @endsection
 
 @push('scripts')
     <x-script nombre="personas"/>
+    @if($puedeImportar)<x-script nombre="personas_excel"/>@endif
     @if($puedeCrear || $puedeEditar || $puedeImportar || $usuario->can('personas.estado') || $usuario->can('personas.turnos'))<x-script nombre="personas_admin"/>@endif
     @if($accionesLote && $trabajadores->isNotEmpty())<x-script nombre="personas_lotes"/>@endif
 @endpush
 
 @push('estilos')
     <link rel="stylesheet" href="{{ asset('css/personas.css') }}">
+    @if($puedeImportar)<link rel="stylesheet" href="{{ asset('css/personas_excel.css') }}?v={{ filemtime(base_path('public/css/personas_excel.css')) }}">@endif
     <link rel="stylesheet" href="{{ asset('css/filtros.css') }}">
 @endpush

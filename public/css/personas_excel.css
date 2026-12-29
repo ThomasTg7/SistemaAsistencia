@@ -1,0 +1,53 @@
+#dialogo-importar progress { position: sticky; top: 0; display: block; width: 100%; height: 8px; margin-bottom: 12px; accent-color: var(--marca); }
+#revision, #xl-detalle { overflow-wrap: anywhere; }
+#revision { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); }
+#revision .guardar { border-top: 1px solid var(--linea); }
+.xl-barra, #xl-filtros { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; }
+.xl-barra > strong, #xl-buscar, .xl-barra > label { flex: 1 1 210px; min-width: 0; }
+#xl-filtros { gap: 6px; }
+.xl-filtro, .xl-estado { min-height: 42px; padding: 6px 11px; font-weight: 600; border-radius: 9px; font-size: 14px; }
+.xl-filtro, .xl-estado { background: var(--fondo); color: var(--gris); }
+.xl-filtro[aria-pressed=true] { box-shadow: inset 0 0 0 2px currentColor; }
+#revision .error, #xl-detalle .error { color: #a2261e; background: #fff0ee; }
+#revision .xl-aviso, #xl-detalle .xl-aviso { color: #805000; background: #fff5d9; }
+#revision .nueva, #xl-detalle .nueva { color: var(--marca); background: var(--brote); }
+#revision .existente, #revision .reingreso { color: #22558a; background: #ebf4ff; }
+#xl-columnas:empty, #xl-paginas:empty { display: none; }
+#xl-columnas > div, #xl-detalle p { padding: 10px 14px; border-radius: 9px; margin-bottom: 5px; }
+#xl-columnas > div { align-items: end; }
+#xl-info, #xl-paginas, .xl-fila small { font-size: 14px; color: var(--gris); }
+#xl-tabla { border: 1px solid var(--linea); border-radius: var(--radio); overflow: clip; }
+#xl-tabla:empty { display: none; }
+.xl-fila { display: grid; gap: 8px; grid-template-columns: 40px minmax(0, 1.4fr) minmax(0, 1.2fr) 100px 110px 58px; align-items: center; padding: 10px; font-size: 15px; }
+.xl-fila + .xl-fila { border-top: 1px solid var(--linea); }
+.xl-fila:hover, .xl-cabecera { background: var(--fondo); }
+.xl-cabecera { color: var(--gris); font-weight: 600; font-size: 14px; }
+.xl-fila small { display: block; font-weight: 400; }
+.xl-nombre, .xl-mensaje { text-align: left; font-weight: 600; min-height: 42px; }
+.xl-nombre:hover, .xl-mensaje:hover { text-decoration: underline; }
+.xl-mensaje { grid-column: 2/-1; padding: 8px 12px; border-radius: 8px; font-size: 14px; }
+.xl-campos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.xl-campos [aria-invalid=true] { border-color: var(--rojo); background: #fff8f7; }
+#xl-paginas { justify-content: center; }
+#xl-detalle .guardar { margin-top: 16px; }
+#revision button:disabled, #xl-detalle button:disabled { cursor: not-allowed; }
+@media (min-width: 900px) {
+    #dialogo-importar:has(#revision:not([hidden])) { width: min(1080px, 96vw); }
+    #xl-detalle { width: min(640px, 95vw); }
+}
+@media (max-width: 799px) {
+    .xl-fila { grid-template-columns: 32px minmax(0, 1fr) 100px; }
+    .xl-cabecera { display: none; }
+    .xl-fila > :nth-child(3) { grid-column: 2; grid-row: 2; }
+    .xl-fila > :nth-child(4) { grid-column: 2; grid-row: 3; }
+    .xl-fila > :nth-child(5) { grid-column: 3; grid-row: 1; }
+    .xl-fila > :nth-child(6) { grid-column: 3; grid-row: 2/4; }
+    .xl-mensaje { grid-column: 1/-1; }
+    #revision .b { padding: 0 12px; font-size: 15px; min-height: 44px; }
+    #xl-filtros { gap: 4px; }
+    .xl-filtro { padding: 6px 8px; }
+    #xl-buscar { flex-basis: 100%; }
+}
+@media (max-width: 540px) {
+    .xl-campos { grid-template-columns: minmax(0,1fr); }
+}

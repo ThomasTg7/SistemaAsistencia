@@ -323,14 +323,8 @@ dialog form > .enlace:last-child, dialog > ul:last-child { margin-bottom: 24px; 
     #form-importar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     #form-importar > * { grid-column: 1; }
     #form-importar .guia-excel { grid-column: 2; grid-row: 1 / 4; align-self: start; }
-    #form-importar .revision, #form-importar .error, #form-importar .guardar { grid-column: 1 / -1; }
+    #form-importar .error, #form-importar .guardar { grid-column: 1 / -1; }
 }
-.revision { display: grid; gap: 14px; }
-.revision .grupo { padding-left: 14px; border-left: 5px solid var(--hoja); }
-.revision .grupo.malas { border-color: var(--rojo); }
-.revision .grupo.iguales { border-color: var(--linea); }
-.revision ul { max-height: 220px; overflow: auto; }
-.revision li { padding: 5px 0; }
 
 /* Historial */
 .con-lupa { position: relative; flex: 1; }
@@ -574,7 +568,7 @@ details[open]::details-content { height: auto; opacity: 1; }
 @keyframes entra { from { opacity: 0; transform: translateY(10px); } }
 @keyframes desde-derecha { from { opacity: 0; transform: translateX(48px); } }
 @keyframes desde-izquierda { from { opacity: 0; transform: translateX(-48px); } }
-.ficha, .error:not(:empty), .revision > *, #faltantes-lista > li, #manual-forzar:not([hidden]), #campo-otro-banco:not([hidden]) { animation: entra var(--largo); }
+.ficha, .error:not(:empty), #faltantes-lista > li, #manual-forzar:not([hidden]), #campo-otro-banco:not([hidden]) { animation: entra var(--largo); }
 @media (max-width: 899px) {
     .ficha-panel { overflow-x: clip; }
     .ficha { animation-name: desde-derecha; }

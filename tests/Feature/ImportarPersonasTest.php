@@ -2,8 +2,12 @@
 
 namespace Tests\Feature;
 
+use App\Asistencia\FaltantesTurno;
+use App\Asistencia\ReporteAsistencia;
+use App\Asistencia\TipoMarca;
 use App\Models\Trabajador;
 use App\Models\Turno;
+use App\Support\Rut;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use PhpOffice\PhpSpreadsheet\Cell\DataType;
@@ -69,7 +73,7 @@ class ImportarPersonasTest extends TestCase
         $filas = [self::ENCABEZADOS];
         foreach (range(10000000, 10000079) as $numero) {
             $rut = collect(str_split('0123456789K'))->map(fn ($dv) => "$numero-$dv")
-                ->first(fn ($rut) => \App\Support\Rut::valido($rut));
+                ->first(fn ($rut) => Rut::valido($rut));
             $filas[] = ['Prize', 'Noche', 'Persona', 'Prueba', $rut, '2026-12-01'];
         }
         $filas[] = $filas[1];
@@ -96,13 +100,13 @@ class ImportarPersonasTest extends TestCase
         $this->postJson(route('asistencia.registrar'), $marca + ['tipo' => 'ingreso'])->assertCreated();
         $this->travelTo($this->hora('2026-12-22 16:00'));
         $this->postJson(route('asistencia.registrar'), $marca + ['tipo' => 'salida'])->assertCreated();
-        $reporte = fn () => app(\App\Asistencia\ReporteAsistencia::class)->excel()->getSheetByName('Registro Bruto')->toArray();
+        $reporte = fn () => app(ReporteAsistencia::class)->excel()->getSheetByName('Registro Bruto')->toArray();
         $antes = $reporte();
         $this->assertCount(2, $antes);
         $aplicar('baja', array_slice($ids, 0, 50));
         $this->assertSame(30, Trabajador::activos()->count());
         $this->assertSame($antes, $reporte());
-        $faltantes = \App\Asistencia\FaltantesTurno::consultar($this->dia, '2026-12-22', \App\Asistencia\TipoMarca::Ingreso);
+        $faltantes = FaltantesTurno::consultar($this->dia, '2026-12-22', TipoMarca::Ingreso);
         $this->assertEqualsCanonicalizing(array_slice($ids, 50), $faltantes['trabajadores']->modelKeys());
     }
 
@@ -277,5 +281,74 @@ class ImportarPersonasTest extends TestCase
         $this->subir($this->archivo([self::ENCABEZADOS, ['Prize', 'Día', 'Ana', 'Soto', '12.345.678-5', '01/12/2062']]))
             ->assertOk()->assertJsonCount(0, 'nuevas')
             ->assertJsonPath('errores.0.mensaje', 'La fecha de ingreso debe estar entre 01/01/1950 y 29/12/2027.');
+    }
+
+    public function test_editor_muestra_todos_los_errores_y_permite_corregir_sin_resubir(): void
+    {
+        $url = '/trabajadores/importar';
+        $archivo = $this->archivo([
+            [...self::ENCABEZADOS, 'Mi teléfono'],
+            ['Otra', '', '1234', '', 'mal', '31/02/2026', '001234'],
+        ]);
+        $r = $this->postJson($url, ['archivo' => $archivo, 'editable' => true])->assertOk()
+            ->assertJsonPath('editor.omitidas.G', 'Mi teléfono')
+            ->assertJsonPath('editor.extras.2.G', '001234')
+            ->assertJsonCount(5, 'revision.2.errores')
+            ->assertJsonStructure(['revision' => [2 => ['avisos' => ['nombres']]]]);
+        $filas = $r->json('editor.filas');
+        $filas[2] = ['empresa' => 'Prize', 'turno' => 'Día', 'nombres' => 'Luis', 'apellidos' => 'Soto',
+            'rut' => '123456785', 'fecha_ingreso' => '2026-02-28', 'numero_contacto' => $r->json('editor.extras.2.G')];
+        $this->postJson($url, compact('filas'))->assertOk()->assertJsonPath('revision.2.estado', 'nueva');
+        $this->assertSame(0, Trabajador::count());
+        $datos = ['filas' => $filas, 'confirmar' => true, 'seleccion' => [2]];
+        $this->postJson($url, $datos)->assertCreated();
+        $this->postJson($url, $datos)->assertConflict();
+        $this->assertSame('001234', Trabajador::sole()->numero_contacto);
+        $filas[2]['nombres'] = 'Ana';
+        $this->postJson($url, compact('filas'))->assertJsonPath('revision.2.estado', 'existente')
+            ->assertJsonStructure(['revision' => [2 => ['avisos' => ['rut']]]]);
+        $this->assertSame('Luis', Trabajador::sole()->nombres);
+    }
+
+    public function test_editor_revalida_campos_seleccion_y_permisos(): void
+    {
+        $url = '/trabajadores/importar';
+        $this->postJson($url, ['filas' => [2 => ['empresa_id' => '1']]])->assertUnprocessable();
+        $this->postJson($url, ['filas' => [2 => ['rut' => ['123']]]])->assertUnprocessable();
+        $this->postJson($url, ['filas' => [2 => ['rut' => 'mal']], 'confirmar' => true, 'seleccion' => [2]])->assertConflict();
+        $this->assertSame(0, Trabajador::count());
+        $this->actingAs($this->crearUsuario('coordinador'));
+        $this->postJson($url, ['filas' => [2 => ['nombres' => 'Luis']], 'descargar' => true])->assertForbidden();
+    }
+
+    public function test_copia_marca_errores_y_conserva_texto_literal(): void
+    {
+        $r = $this->postJson('/trabajadores/importar', [
+            'filas' => [7 => ['rut' => 'mal', 'nombres' => '=1+2', 'numero_cuenta' => '000123']], 'descargar' => true,
+        ])->assertOk()->assertDownload('Personas_corregidas.xlsx');
+        file_put_contents($ruta = $this->temporal(), $r->streamedContent());
+        $hoja = IOFactory::load($ruta)->getSheetByName('Personas');
+        $this->assertSame('000123', $hoja->getCell('K2')->getValue());
+        $this->assertSame('=1+2', $hoja->getCell('C2')->getValue());
+        $this->assertFalse($hoja->getCell('C2')->isFormula());
+        $this->assertStringContainsString('RUT', $hoja->getComment('E2')->getText()->getPlainText());
+        $this->assertSame(0, Trabajador::count());
+    }
+
+    public function test_editor_separa_reingresos_y_detecta_una_fecha_anterior_al_retiro(): void
+    {
+        $persona = $this->crearTrabajador($this->dia);
+        $persona->periodosActividad()->update(['fecha_retiro' => '2026-12-10']);
+        $persona->forceFill(['activo' => false])->save();
+        $filas = [2 => ['empresa' => 'Prize', 'turno' => 'Día', 'nombres' => 'Otro', 'apellidos' => 'Nombre',
+            'rut' => $persona->rut, 'fecha_ingreso' => '2026-12-09']];
+        $url = '/trabajadores/importar';
+        $this->postJson($url, compact('filas'))->assertJsonPath('revision.2.estado', 'error')
+            ->assertJsonStructure(['revision' => [2 => ['errores' => ['fecha_ingreso']]]]);
+        $filas[2]['fecha_ingreso'] = '2026-12-11';
+        $this->postJson($url, compact('filas'))->assertJsonPath('revision.2.estado', 'reingreso');
+        $this->postJson($url, ['filas' => $filas, 'confirmar' => true, 'reactivar' => true, 'seleccion' => [2]])->assertOk();
+        $this->assertTrue($persona->fresh()->activo);
+        $this->assertSame('Ana María', $persona->fresh()->nombres);
     }
 }

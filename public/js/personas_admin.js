@@ -1,6 +1,5 @@
 // Altas, edición, estado, cambios de turno y carga por Excel.
 const formPersona = document.getElementById('form-persona');
-const formImportar = document.getElementById('form-importar');
 
 // ---- Agregar y editar ----
 function ajustarTurnos() {
@@ -113,77 +112,4 @@ panelFicha.addEventListener('submit', async (evento) => {
     if (estadoPersona || turnoHabitual || trasladarPersona) return recargarCon(r.datos.message);
     avisar(r.datos.message);
     mostrarFicha();
-});
-
-// ---- Carga por Excel: al elegir el archivo se revisa; solo se guarda al confirmar ----
-const revision = document.getElementById('revision');
-const errorImportar = formImportar?.querySelector('.error');
-const botonImportar = formImportar?.querySelector('.guardar [type=submit]');
-const botonReactivar = document.getElementById('reactivar-excel');
-const personas = (n) => (n === 1 ? '1 persona' : `${n} personas`);
-
-function enviarExcel(confirmar, reactivar = false) {
-    const cuerpo = new FormData();
-    cuerpo.append('archivo', formImportar.elements.archivo.files[0]);
-    cuerpo.append('reactivar', reactivar ? 1 : 0);
-    cuerpo.append('confirmar', confirmar ? 1 : 0);
-    return api('/trabajadores/importar', 'POST', cuerpo, 90000);
-}
-function limpiarRevision() {
-    if (botonReactivar) botonReactivar.hidden = true;
-    revision.replaceChildren();
-    errorImportar.textContent = '';
-    botonImportar.disabled = true;
-    botonImportar.textContent = 'Agregar personas';
-}
-function grupo(clase, titulo, lineas) {
-    const bloque = crear('div', '', `grupo ${clase}`);
-    const lista = crear('ul');
-    lista.append(...lineas.map((linea) => crear('li', linea)));
-    bloque.append(crear('h3', titulo), lista);
-    return bloque;
-}
-
-document.querySelector('[data-abrir=dialogo-importar]')?.addEventListener('click', limpiarRevision);
-formImportar?.elements.archivo.addEventListener('change', async (evento) => {
-    limpiarRevision();
-    const archivo = evento.target.files[0];
-    if (!archivo) return;
-    revision.append(crear('p', 'Revisando el Excel…', 'suave'));
-    const r = await enviarExcel(false);
-    if (formImportar.elements.archivo.files[0] !== archivo) return; // Se eligió otro mientras tanto.
-    revision.replaceChildren();
-    if (!r.ok) {
-        errorImportar.textContent = textoError(r);
-        evento.target.value = '';           // Permite elegir el mismo archivo ya corregido.
-        return;
-    }
-    const { nuevas, existentes, inactivas, errores } = r.datos;
-    if (inactivas.length) {
-        revision.append(grupo('iguales', 'Inactivas. Se conserva la ficha y solo se agrega el reingreso.', inactivas));
-        if (botonReactivar) botonReactivar.hidden = false;
-    }
-    if (errores.length) {
-        revision.append(grupo('malas', `${errores.length === 1 ? '1 fila con error, no se agregará' : `${errores.length} filas con error, no se agregarán`}`,
-            errores.map((e) => `Fila ${e.fila}${e.nombre ? `, ${e.nombre}` : ''}: ${e.mensaje}`)));
-    }
-    if (nuevas.length) revision.append(grupo('', `${personas(nuevas.length)} para agregar`, nuevas));
-    if (existentes.length) revision.append(grupo('iguales', `${personas(existentes.length)} ya en el sistema, sin cambios`, existentes));
-    botonImportar.disabled = nuevas.length === 0;
-    botonImportar.textContent = nuevas.length ? `Agregar ${personas(nuevas.length)}` : 'Nada para agregar';
-});
-formImportar?.addEventListener('submit', async (evento) => {
-    evento.preventDefault();
-    const reactivar = evento.submitter === botonReactivar && botonReactivar !== null;
-    if (reactivar ? botonReactivar.hidden || botonReactivar.disabled : botonImportar.disabled) return;
-    const sinAltas = botonImportar.disabled;
-    botonImportar.disabled = true;
-    errorImportar.textContent = '';
-    if (botonReactivar) botonReactivar.disabled = true;
-    const r = await enviarExcel(true, reactivar);
-    if (botonReactivar) botonReactivar.disabled = false;
-    if (r.ok) return recargarCon(r.datos.message);
-    errorImportar.textContent = r.estado === 0 && !r.sinRespuesta
-        ? 'No se pudo leer el archivo o no hay conexión. Si lo cambiaste, elígelo de nuevo.' : textoError(r);
-    botonImportar.disabled = sinAltas;
 });

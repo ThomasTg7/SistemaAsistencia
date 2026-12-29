@@ -25,16 +25,39 @@ class ImportarPersonasController extends Controller
         ]);
     }
 
-    /** Sin "confirmar" solo informa qué pasaría. Con "confirmar" vuelve a leer el archivo y guarda las filas correctas. */
-    public function importar(Request $request, ImportarPersonas $importar): JsonResponse
+    public function importar(Request $request, ImportarPersonas $importar, PlantillaPersonas $plantilla): JsonResponse|StreamedResponse
     {
         $request->validate([
-            'archivo' => 'required|file|max:5120|extensions:xlsx,xls',
             'confirmar' => 'boolean',
             'reactivar' => 'boolean',
-        ], ['archivo.*' => 'Elige un archivo Excel (.xlsx) de hasta 5 MB.']);
+            'editable' => 'boolean',
+            'descargar' => 'boolean',
+        ]);
+        if ($request->has('filas')) {
+            $datos = $request->validate(['filas' => 'required|array|max:'.ImportarPersonas::MAXIMO]);
+            $filas = $importar->preparar($datos['filas']);
+            $resultado = $importar->evaluar($filas);
+            if ($request->boolean('descargar')) {
+                $escritor = new Xlsx($plantilla->corregida($filas, $resultado['revision']));
+                $escritor->setPreCalculateFormulas(false);
 
-        $resultado = $importar->leer($request->file('archivo')->getRealPath());
+                return response()->streamDownload(fn () => $escritor->save('php://output'), 'Personas_corregidas.xlsx', [
+                    'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                    'Cache-Control' => 'no-store',
+                ]);
+            }
+            if ($request->boolean('confirmar')) {
+                $estado = $request->boolean('reactivar') ? 'reingreso' : 'nueva';
+                $seleccion = array_keys(array_filter($resultado['revision'], fn ($fila) => $fila['estado'] === $estado));
+                if ($seleccion !== $request->input('seleccion')) {
+                    return response()->json(['message' => 'Cambió la selección. Vuelve a revisar las filas antes de confirmar.'], 409);
+                }
+            }
+        } else {
+            $request->validate(['archivo' => 'required|file|max:5120|extensions:xlsx,xls'],
+                ['archivo.*' => 'Elige un archivo Excel (.xlsx) de hasta 5 MB.']);
+            $resultado = $importar->leer($request->file('archivo')->getRealPath(), $request->boolean('editable'));
+        }
 
         if (! $request->boolean('confirmar')) {
             return response()->json([
