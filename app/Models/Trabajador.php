@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Support\Rut;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -89,6 +90,12 @@ class Trabajador extends Model
         $consulta->where($consulta->qualifyColumn('activo'), true);
     }
 
+    /** Un solo formato, venga del formulario, del Excel o de un comando. */
+    protected function rut(): Attribute
+    {
+        return Attribute::set(fn (string $rut) => Rut::normalizar($rut));
+    }
+
     public function getNombreCompletoAttribute()
     {
         return "{$this->nombres} {$this->apellidos}";
@@ -99,7 +106,7 @@ class Trabajador extends Model
     {
         if (preg_match('/\d/', $texto)) {
             $rut = preg_replace('/[^\dK]/', '', Rut::normalizar($texto));
-            $consulta->whereRaw("REPLACE(rut, '-', '') LIKE ?", ["%$rut%"]);
+            $consulta->whereRaw("REPLACE(REPLACE(rut, '-', ''), '.', '') LIKE ?", ["%$rut%"]);
 
             return;
         }

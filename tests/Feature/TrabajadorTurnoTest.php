@@ -60,8 +60,8 @@ class TrabajadorTurnoTest extends TestCase
         $this->postJson('/trabajadores', $this->datos())->assertCreated();
 
         $luis = Trabajador::sole();
-        $this->assertSame([$this->noche->id, '12345678-5'], [$luis->turno_id, $luis->rut]);
-        $this->assertFileDoesNotExist($this->publico.'/qrcodes/12345678-5.png');
+        $this->assertSame([$this->noche->id, '12.345.678-5'], [$luis->turno_id, $luis->rut]);
+        $this->assertFileDoesNotExist($this->publico.'/qrcodes/12.345.678-5.png');
         $this->postJson('/trabajadores', $this->datos(['rut' => '12345678-5']))->assertUnprocessable()
             ->assertJsonPath('errors.rut.0', 'El valor de RUT ya está registrado.');
     }
@@ -71,14 +71,14 @@ class TrabajadorTurnoTest extends TestCase
         $this->postJson('/trabajadores', $this->datos(['rut' => '123456780']))->assertUnprocessable()
             ->assertJsonValidationErrors('rut');
         $this->postJson('/trabajadores', $this->datos(['rut' => '../x']))->assertUnprocessable()
-            ->assertJsonPath('errors.rut.0', 'Escribe el RUT como 12345678-5.');
+            ->assertJsonPath('errors.rut.0', 'Escribe el RUT como 12.345.678-5.');
     }
 
     public function test_el_rut_sin_separadores_no_se_duplica_con_otro_formato(): void
     {
         $this->postJson('/trabajadores', $this->datos(['rut' => '123456785']))->assertCreated();
         $this->postJson('/trabajadores', $this->datos())->assertUnprocessable()->assertJsonValidationErrors('rut');
-        $this->assertSame('12345678-5', Trabajador::sole()->rut);
+        $this->assertSame('12.345.678-5', Trabajador::sole()->rut);
     }
 
     public function test_rechaza_turno_de_otra_empresa_o_desactivado(): void
@@ -173,7 +173,7 @@ class TrabajadorTurnoTest extends TestCase
         $ana = $this->crearTrabajador($this->noche);
         app(RegistrarMarca::class)->registrar($ana->rut, TipoMarca::Ingreso, $this->hora('2026-12-21 17:00'), OrigenMarca::Qr);
 
-        $this->get("/trabajadores/{$ana->id}/ficha")->assertOk()->assertSee('Ana María Soto Pérez')->assertSee('12345678-5')
+        $this->get("/trabajadores/{$ana->id}/ficha")->assertOk()->assertSee('Ana María Soto Pérez')->assertSee('12.345.678-5')
             ->assertSee('Editar datos')->assertSee('Lunes 21');
         $this->actingAs($this->crearUsuario('coordinador'));
         $this->get("/trabajadores/{$ana->id}/ficha")->assertOk()->assertDontSee('Editar datos');
@@ -194,7 +194,7 @@ class TrabajadorTurnoTest extends TestCase
     public function test_rechaza_rut_con_digito_verificador_incorrecto(): void
     {
         $this->postJson('/trabajadores', $this->datos(['rut' => '12345678-9']))->assertUnprocessable()
-            ->assertJsonPath('errors.rut.0', 'El RUT 12345678-9 no es válido. Revisa el dígito verificador.');
+            ->assertJsonPath('errors.rut.0', 'El RUT 12.345.678-9 no es válido. Revisa el dígito verificador.');
     }
 
     public function test_mover_de_empresa_quita_los_cambios_pendientes_de_la_anterior(): void
@@ -219,7 +219,7 @@ class TrabajadorTurnoTest extends TestCase
         $this->crearTrabajador($this->noche, '11111111-1');
 
         foreach (['12.345.678-k', '12345678k', '12.345'] as $texto) {
-            $this->get('/trabajadores?buscar_rut='.$texto)->assertOk()->assertSee('data-rut="12345678-K"', false)->assertDontSee('data-rut="11111111-1"', false);
+            $this->get('/trabajadores?buscar_rut='.$texto)->assertOk()->assertSee('data-rut="12.345.678-K"', false)->assertDontSee('data-rut="11.111.111-1"', false);
         }
     }
 

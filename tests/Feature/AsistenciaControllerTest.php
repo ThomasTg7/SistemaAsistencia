@@ -50,7 +50,7 @@ class AsistenciaControllerTest extends TestCase
             'success' => true,
             'message' => 'Ingreso registrado a las 17:05.',
             'data' => [
-                'tipo' => 'ingreso', 'nombres' => 'Ana María', 'apellidos' => 'Soto Pérez', 'rut' => '12345678-5',
+                'tipo' => 'ingreso', 'nombres' => 'Ana María', 'apellidos' => 'Soto Pérez', 'rut' => '12.345.678-5',
                 'hora' => '17:05', 'horas_extra' => 0, 'salida_automatica' => false,
             ],
         ]);

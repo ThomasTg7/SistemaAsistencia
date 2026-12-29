@@ -48,6 +48,13 @@ function crear(etiqueta, texto = '', clase = '') {
     return elemento;
 }
 
+// Al salir de un campo de RUT completo se muestra como se guardará: "123456785" pasa a "12.345.678-5".
+document.addEventListener('change', ({ target }) => {
+    if (!target.matches('[data-formato-rut]')) return;
+    const partes = target.value.toUpperCase().replace(/[.\s]/g, '').replace(/\p{Pd}/gu, '-').match(/^0*([1-9]\d?)(\d{3})(\d{3})-?([\dK])$/);
+    if (partes) target.value = `${partes[1]}.${partes[2]}.${partes[3]}-${partes[4]}`;
+});
+
 let relojAviso;
 function avisar(texto, tipo = 'exito') {
     const aviso = document.getElementById('aviso');

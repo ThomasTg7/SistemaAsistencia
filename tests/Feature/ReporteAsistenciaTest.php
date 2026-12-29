@@ -73,7 +73,7 @@ class ReporteAsistenciaTest extends TestCase
         $hoja = $this->hoja('Registro Bruto');
         $this->assertSame(['Nombres', 'Apellidos', 'RUT', 'Empresa', 'Turno', 'Fecha Turno', 'H. Ingreso', 'H. Salida', 'H. Extras', 'Horas Extras', 'Estado'],
             $hoja->toArray()[0]);
-        $this->assertSame([['Ana María', 'Soto Pérez', '12345678-5', 'Prize', 'Noche', '21/12/2026', '17:05', '00:58', '02:55', '2', 'Completa']], $this->filas($hoja));
+        $this->assertSame([['Ana María', 'Soto Pérez', '12.345.678-5', 'Prize', 'Noche', '21/12/2026', '17:05', '00:58', '02:55', '2', 'Completa']], $this->filas($hoja));
     }
 
     public function test_resumen_suma_horas_por_mes(): void
@@ -85,9 +85,9 @@ class ReporteAsistenciaTest extends TestCase
 
         $filas = array_map(fn ($f) => array_slice($f, 2), $this->filas($this->hoja('Cuenta de asistencias')));
         $this->assertEqualsCanonicalizing([
-            ['12345678-5', 'Prize', 'Noche', '2026', 'noviembre', '1', '1', '1'],
-            ['12345678-5', 'Prize', 'Noche', '2026', 'diciembre', '2', '2', '3'],
-            ['11111111-1', 'Prize', 'Noche', 'N/A', 'N/A', '0', '0', '0'],
+            ['12.345.678-5', 'Prize', 'Noche', '2026', 'noviembre', '1', '1', '1'],
+            ['12.345.678-5', 'Prize', 'Noche', '2026', 'diciembre', '2', '2', '3'],
+            ['11.111.111-1', 'Prize', 'Noche', 'N/A', 'N/A', '0', '0', '0'],
         ], $filas);
     }
 
@@ -95,7 +95,7 @@ class ReporteAsistenciaTest extends TestCase
     {
         $this->marcar(TipoMarca::Ingreso, '2026-12-21 17:05');
 
-        $this->assertSame([['Ana María', 'Soto Pérez', '12345678-5', '21/12/2026', '1', '0', '0']], $this->filas($this->hoja('Hoja Optimizada')));
+        $this->assertSame([['Ana María', 'Soto Pérez', '12.345.678-5', '21/12/2026', '1', '0', '0']], $this->filas($this->hoja('Hoja Optimizada')));
     }
 
     public function test_mil_cinco_jornadas_de_la_misma_fecha_sin_perder_ni_repetir(): void
@@ -145,12 +145,12 @@ class ReporteAsistenciaTest extends TestCase
         $this->noche('2026-12-21', quien: $luis);
 
         $ruts = fn (array $f) => app(ReporteAsistencia::class)->consulta($f)->get()->map(fn (Jornada $j) => $j->trabajador->rut)->all();
-        $this->assertSame(['11111111-1', '12345678-5'], $ruts([]));
-        $this->assertSame(['12345678-5'], $ruts(['empresa_id' => $this->noche->empresa_id]));
-        $this->assertSame(['12345678-5'], $ruts(['turno_id' => $this->noche->id]));
-        $this->assertSame(['12345678-5'], $ruts(['rut' => '12.345']));
-        $this->assertSame(['11111111-1'], $ruts(['desde' => '2026-12-21']));
-        $this->assertSame(['12345678-5'], $ruts(['hasta' => '2026-12-20']));
+        $this->assertSame(['11.111.111-1', '12.345.678-5'], $ruts([]));
+        $this->assertSame(['12.345.678-5'], $ruts(['empresa_id' => $this->noche->empresa_id]));
+        $this->assertSame(['12.345.678-5'], $ruts(['turno_id' => $this->noche->id]));
+        $this->assertSame(['12.345.678-5'], $ruts(['rut' => '12.345']));
+        $this->assertSame(['11.111.111-1'], $ruts(['desde' => '2026-12-21']));
+        $this->assertSame(['12.345.678-5'], $ruts(['hasta' => '2026-12-20']));
         $this->assertCount(1, $this->filas($this->hoja('Registro Bruto', ['rut' => '1111'])));
     }
 
@@ -165,7 +165,7 @@ class ReporteAsistenciaTest extends TestCase
         $this->marcar(TipoMarca::Extra, '2026-12-23 00:45', $equivocado);
         CarbonImmutable::setTestNow($ahora = $this->hora('2026-12-23 03:30'));
 
-        foreach (['completa' => '12345678-5', 'incompleta' => '11111111-1', 'en_curso' => '22222222-2', 'por_revisar' => '33333333-3'] as $estado => $rut) {
+        foreach (['completa' => '12.345.678-5', 'incompleta' => '11.111.111-1', 'en_curso' => '22.222.222-2', 'por_revisar' => '33.333.333-3'] as $estado => $rut) {
             $j = app(ReporteAsistencia::class)->consulta(['estado' => $estado])->sole();
             $this->assertSame([$rut, $estado], [$j->trabajador->rut, $j->estado($ahora)->value]);
         }

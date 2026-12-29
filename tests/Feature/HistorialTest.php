@@ -42,7 +42,7 @@ class HistorialTest extends TestCase
     public function test_muestra_una_fila_por_jornada_con_totales(): void
     {
         $this->get('/historial-asistencia')->assertOk()
-            ->assertSeeInOrder(['Ana María Soto Pérez', '17:05', '01:55', '1 hora extra', '12345678-5', '00:58'])
+            ->assertSeeInOrder(['Ana María Soto Pérez', '17:05', '01:55', '1 hora extra', '12.345.678-5', '00:58'])
             ->assertViewHas('totales', ['jornadas' => 1, 'horas_extra' => 1, 'por_resolver' => 0]);
         $this->get('/historial-asistencia?estado=incompleta')->assertOk()->assertSee('No hay jornadas con estos filtros');
         $this->get('/historial-asistencia/tabla-asistencias')->assertRedirect('/historial-asistencia');
@@ -135,7 +135,7 @@ class HistorialTest extends TestCase
 
         $archivo = tempnam(sys_get_temp_dir(), 'xls');
         file_put_contents($archivo, $r->streamedContent());
-        $this->assertSame('12345678-5', IOFactory::load($archivo)->getSheetByName('Registro Bruto')->getCell('C2')->getValue());
+        $this->assertSame('12.345.678-5', IOFactory::load($archivo)->getSheetByName('Registro Bruto')->getCell('C2')->getValue());
         unlink($archivo);
         $this->get('/historial-asistencia/backup-completo')->assertNotFound();
     }

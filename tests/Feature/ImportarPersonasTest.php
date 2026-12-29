@@ -119,7 +119,7 @@ class ImportarPersonasTest extends TestCase
             'nombres' => 'José María', 'apellidos' => 'Muñoz Díaz', 'numero_contacto' => '00123',
             'turno_id' => $this->dia->id, 'empresa_id' => $this->dia->empresa_id, 'sistema_salud' => 'FONASA',
         ]);
-        $this->assertDatabaseHas('trabajadores', ['rut' => '12345670-K', 'sistema_salud' => 'ISAPRE']);
+        $this->assertDatabaseHas('trabajadores', ['rut' => '12.345.670-K', 'sistema_salud' => 'ISAPRE']);
     }
 
     public function test_no_elige_una_empresa_ambigua_sin_confirmar_el_nombre(): void
@@ -140,7 +140,7 @@ class ImportarPersonasTest extends TestCase
             ['Prize', 'Día', 'Ana', 'Soto', '12345670k', '01/12/2026'],
         ];
         $this->subir($this->archivo($filas), confirmar: true)->assertCreated();
-        $this->assertEqualsCanonicalizing(['12345678-5', '12345670-K'], Trabajador::pluck('rut')->all());
+        $this->assertEqualsCanonicalizing(['12.345.678-5', '12.345.670-K'], Trabajador::pluck('rut')->all());
     }
 
     public function test_primero_revisa_y_solo_guarda_al_confirmar(): void
@@ -161,7 +161,7 @@ class ImportarPersonasTest extends TestCase
         $this->assertSame(1, Trabajador::count());
 
         $this->subir($this->archivo($filas), confirmar: true)->assertCreated()->assertJsonPath('message', 'Se agregó 1 persona.');
-        $luis = Trabajador::where('rut', '12345678-5')->sole();
+        $luis = Trabajador::where('rut', '12.345.678-5')->sole();
         $this->assertSame([$this->dia->id, $this->dia->empresa_id, '2026-12-01'], [$luis->turno_id, $luis->empresa_id, substr($luis->fecha_ingreso, 0, 10)]);
         $this->assertSame(2, Trabajador::count());
     }
@@ -175,7 +175,7 @@ class ImportarPersonasTest extends TestCase
         ]), confirmar: true)->assertCreated();
 
         $luis = Trabajador::sole();
-        $this->assertSame(['12345678-5', '56912345678', '000123', 'FONASA', '2026-12-01'],
+        $this->assertSame(['12.345.678-5', '56912345678', '000123', 'FONASA', '2026-12-01'],
             [$luis->rut, $luis->numero_contacto, $luis->numero_cuenta, $luis->sistema_salud, substr($luis->fecha_ingreso, 0, 10)]);
     }
 
@@ -193,7 +193,7 @@ class ImportarPersonasTest extends TestCase
 
         $this->assertSame([
             2 => 'La empresa "Otra" no existe o está desactivada.',
-            3 => 'El RUT 12345678-9 no es válido. Revisa el dígito verificador.',
+            3 => 'El RUT 12.345.678-9 no es válido. Revisa el dígito verificador.',
             4 => 'El campo apellidos es obligatorio.',
             5 => 'La fecha de ingreso no es válida. Escríbela como 31/12/2026.',
             7 => 'El RUT está repetido en la fila 6.',
@@ -240,7 +240,7 @@ class ImportarPersonasTest extends TestCase
         (new Xlsx($libro))->save($ruta);
 
         $this->subir(new UploadedFile($ruta, 'plantilla.xlsx', test: true), confirmar: true)->assertCreated();
-        $this->assertSame('12345678-5', Trabajador::sole()->rut);
+        $this->assertSame('12.345.678-5', Trabajador::sole()->rut);
     }
 
     public function test_coordinador_no_importa(): void

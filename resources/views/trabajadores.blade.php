@@ -148,7 +148,7 @@
                 <label>Apellidos <input name="apellidos" maxlength="255" required autocomplete="off"></label>
             </div>
             <div class="dos">
-                <label>RUT <input name="rut" maxlength="20" required autocomplete="off" placeholder="12.345.678-5"><small>Incluye el dígito verificador. Los puntos y el guion son opcionales.</small></label>
+                <label>RUT <input name="rut" data-formato-rut maxlength="20" required autocomplete="off" placeholder="12.345.678-5"><small>Incluye el dígito verificador. Los puntos y el guion son opcionales.</small></label>
                 <label>Fecha de ingreso <input type="date" name="fecha_ingreso" required></label>
             </div>
             <label data-dato-asignacion>Empresa

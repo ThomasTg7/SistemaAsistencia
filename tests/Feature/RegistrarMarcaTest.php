@@ -263,7 +263,7 @@ class RegistrarMarcaTest extends TestCase
 
         foreach (['12.345.678-k', ' 12345678k '] as $i => $escrito) {
             $r = $this->marcar([TipoMarca::Ingreso, TipoMarca::Salida][$i], '2026-12-21 17:0'.$i, $escrito);
-            $this->assertSame('12345678-K', $r->jornada->trabajador->rut);
+            $this->assertSame('12.345.678-K', $r->jornada->trabajador->rut);
         }
     }
 

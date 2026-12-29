@@ -50,7 +50,8 @@ class DemoSeederTest extends TestCase
 
         $this->assertSame([2, 4, 40], [Empresa::count(), Turno::count(), Trabajador::count()]);
         foreach (Trabajador::all() as $t) {
-            $this->assertTrue($this->rutValido($t->rut), $t->rut);
+            $this->assertMatchesRegularExpression('/^\d{2}\.\d{3}\.\d{3}-[\dK]$/', $t->rut);
+            $this->assertTrue($this->rutValido(str_replace('.', '', $t->rut)), $t->rut);
             $this->assertNull($t->qr_code);
             $this->assertFileDoesNotExist($this->publico.'/qrcodes/'.$t->rut.'.png');
         }

@@ -9,7 +9,7 @@ use Closure;
 final class ReglasPersona
 {
     public const MENSAJES = [
-        'rut.regex' => 'Escribe el RUT como 12345678-5.',
+        'rut.regex' => 'Escribe el RUT como 12.345.678-5.',
         'fecha_ingreso.date' => 'La fecha de ingreso no es válida. Escríbela como 31/12/2026.',
     ];
 
@@ -33,7 +33,7 @@ final class ReglasPersona
     /** @return list<mixed> El RUT ya debe venir normalizado. */
     public static function rut(): array
     {
-        return ['bail', 'required', 'regex:/^\d{7,8}-[\dK]$/', function (string $campo, mixed $rut, Closure $fallar) {
+        return ['bail', 'required', 'regex:/^\d{1,2}\.\d{3}\.\d{3}-[\dK]$/', function (string $campo, mixed $rut, Closure $fallar) {
             if (! Rut::valido($rut)) {
                 $fallar("El RUT $rut no es válido. Revisa el dígito verificador.");
             }
