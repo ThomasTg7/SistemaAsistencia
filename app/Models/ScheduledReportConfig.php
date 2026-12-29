@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Asistencia\VentanaTurno;
 use App\Casts\FechaHoraChile;
 use App\Support\Actividad;
 use Carbon\CarbonImmutable;
@@ -24,19 +25,41 @@ class ScheduledReportConfig extends Model
 
     public static function actual(): self
     {
-        return self::find(1) ?? (new self)->forceFill(['id' => 1]);
+        return self::find(1) ?? (new self)->forceFill(['id' => 1] + array_filter(['hora' => self::horaRecomendada()['hora'] ?? null]));
+    }
+
+    /**
+     * Primera hora, en múltiplos de 5 minutos, en que ya cerraron todos los turnos del día anterior,
+     * contando sus extras y su tolerancia. Null si no hay turnos activos.
+     *
+     * @return ?array{hora: string, turno: Turno}
+     */
+    public static function horaRecomendada(): ?array
+    {
+        $dia = CarbonImmutable::parse('2026-01-14', VentanaTurno::ZONA); // Sin cambio de hora.
+        $cierre = fn (Turno $turno) => $turno->horarioPara($dia->toDateString())->ventanaTotal()->hasta;
+        $ultimo = Turno::where('activo', true)->whereHas('empresa', fn ($q) => $q->where('is_active', true))
+            ->orderBy('id')->get()->sortByDesc(fn (Turno $turno) => $cierre($turno)->getTimestamp())->first();
+        if ($ultimo === null) {
+            return null;
+        }
+        // El reporte es de días terminados: nunca sale antes de medianoche.
+        $hora = $cierre($ultimo)->max($dia->addDay());
+
+        return ['hora' => $hora->addMinutes(5 - $hora->minute % 5)->format('H:i'), 'turno' => $ultimo];
     }
 
     /** Cambia el destino del envío diario. Devuelve false si hay un envío en curso o sin confirmar. */
-    public static function usarCorreo(string $correo, bool $activar = false): bool
+    public static function usarCorreo(string $correo, bool $activar = false, ?string $hora = null): bool
     {
-        return (bool) Cache::lock('correo-asistencia', 900)->get(fn () => DB::transaction(function () use ($correo, $activar) {
+        return (bool) Cache::lock('correo-asistencia', 900)->get(fn () => DB::transaction(function () use ($correo, $activar, $hora) {
             $config = self::actual();
             if ($config->en_proceso) {
                 return false;
             }
             $config->correo = $correo;
             $config->activo = $config->activo || $activar;
+            $config->hora = $hora ?? $config->hora;
             $config->limpiarError();
             $config->save();
             Actividad::registrar('asistencia.configurar_correo', $config, ['activo' => $config->activo, 'hora' => $config->hora]);

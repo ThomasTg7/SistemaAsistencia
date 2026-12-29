@@ -47,6 +47,7 @@ class HistorialController extends Controller
 
         return view('historial_asistencia', [
             'envio' => $request->user()->can('administrar') ? ScheduledReportConfig::actual() : null,
+            'horaRecomendada' => $request->user()->can('administrar') ? ScheduledReportConfig::horaRecomendada() : null,
             'temporadas' => DB::table('temporadas')->orderByDesc('desde')->get(),
             'filtros' => $filtros,
             'empresas' => Empresa::with(['turnos' => fn ($q) => $q->orderBy('hora_entrada')])->orderBy('nombre')->get(),
@@ -106,6 +107,7 @@ class HistorialController extends Controller
             'cantidad' => 'required|integer|min:0',
             'operacion' => 'required|uuid',
             'diario' => 'sometimes|boolean',
+            'hora' => 'nullable|date_format:H:i',
             // Cambiar el envío diario exige la contraseña, igual que en Correo de asistencia.
             'current_password' => $diario ? ['required', 'string', 'current_password'] : ['nullable'],
         ], [
@@ -160,7 +162,7 @@ class HistorialController extends Controller
 
         $estado = ($cantidad ? 'Excel enviado a ' : 'Correo de prueba enviado a ').$destino.'.';
         if ($diario) {
-            $estado .= ScheduledReportConfig::usarCorreo($destino, activar: true)
+            $estado .= ScheduledReportConfig::usarCorreo($destino, activar: true, hora: $datos['hora'] ?? null)
                 ? ' También lo recibirá todos los días a las '.ScheduledReportConfig::actual()->hora.'.'
                 : ' No se pudo guardar para el envío diario. Configúralo en Correo de asistencia.';
         }

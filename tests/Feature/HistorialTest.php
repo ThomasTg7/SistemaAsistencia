@@ -317,7 +317,7 @@ class HistorialTest extends TestCase
         $this->assertSame([0, null], [$enviados, ScheduledReportConfig::actual()->correo]);
 
         $this->post($url, $datos(['current_password' => 'clave-de-prueba']))
-            ->assertSessionHas('estado', 'Excel enviado a jefatura@example.com. También lo recibirá todos los días a las 06:00.');
+            ->assertSessionHas('estado', 'Excel enviado a jefatura@example.com. También lo recibirá todos los días a las 03:35.');
         $config = ScheduledReportConfig::actual();
         $this->assertSame([1, 'jefatura@example.com', true], [$enviados, $config->correo, $config->activo]);
 
@@ -327,6 +327,34 @@ class HistorialTest extends TestCase
         $this->post($url, $datos($otro))->assertSessionHasErrors('diario');
         $this->post($url, $datos(['diario' => '0'] + $otro))->assertSessionHasNoErrors();
         $this->assertSame([2, 'jefatura@example.com'], [$enviados, ScheduledReportConfig::actual()->correo]);
+    }
+
+    public function test_recomienda_la_hora_posterior_al_cierre_del_ultimo_turno(): void
+    {
+        // Noche: extras hasta las 03:00 y 30 minutos de tolerancia.
+        $noche = Turno::sole();
+        $this->assertSame('03:35', ScheduledReportConfig::horaRecomendada()['hora']);
+        $this->assertSame('03:35', ScheduledReportConfig::actual()->hora);
+        $this->get('/configuracion/correo')->assertSee('data-usar-hora="03:35"', false)->assertSee('es Noche: extras hasta las 03:00, más 30 min');
+
+        $dia = $this->crearTurnoDia($noche->empresa);
+        $this->assertSame($noche->id, ScheduledReportConfig::horaRecomendada()['turno']->id);
+        $noche->update(['tolerancia_min' => 47]);
+        $this->assertSame('03:50', ScheduledReportConfig::horaRecomendada()['hora']);
+        $noche->update(['extras_hasta' => null]);
+        $this->assertSame('01:50', ScheduledReportConfig::horaRecomendada()['hora']);
+
+        // Solo con turnos de día, el reporte puede salir al empezar el día siguiente.
+        $noche->update(['activo' => false]);
+        $this->assertSame('00:05', ScheduledReportConfig::horaRecomendada()['hora']);
+        $dia->update(['activo' => false]);
+        $this->assertNull(ScheduledReportConfig::horaRecomendada());
+        $this->assertSame('06:00', ScheduledReportConfig::actual()->hora);
+
+        // La hora ya elegida no cambia sola.
+        ScheduledReportConfig::usarCorreo('jefatura@example.com', activar: true, hora: '08:15');
+        $noche->update(['activo' => true]);
+        $this->assertSame('08:15', ScheduledReportConfig::actual()->hora);
     }
 
     public function test_aviso_correo_de_recuperacion_hasta_confirmarlo(): void

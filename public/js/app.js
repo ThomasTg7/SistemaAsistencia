@@ -156,6 +156,8 @@ document.addEventListener('click', (evento) => {
     }
     const abrir = evento.target.closest('[data-abrir]');
     if (abrir) abrirDialogo(abrir.dataset.abrir);
+    const hora = evento.target.closest('[data-usar-hora]');
+    if (hora) hora.closest('.hora-envio').querySelector('input').value = hora.dataset.usarHora;
 });
 
 // Preguntas que la página trae listas, como la que sigue a confirmar el correo.

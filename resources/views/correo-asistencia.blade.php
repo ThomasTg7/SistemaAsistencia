@@ -26,9 +26,7 @@
                     <label>Correo de confianza
                         <input type="email" name="correo" maxlength="254" autocomplete="off" placeholder="nombre@empresa.cl" value="{{ old('correo', $config->correo) }}">
                     </label>
-                    <label>Hora de envío · Santiago de Chile
-                        <input type="time" name="hora" required value="{{ old('hora', $config->hora) }}">
-                    </label>
+                    <x-hora-envio :valor="old('hora', $config->hora)" :recomendada="$horaRecomendada" required/>
                     <input type="hidden" name="activo" value="0">
                     <label class="accesos-casilla"><input type="checkbox" name="activo" value="1" @checked(old('activo', $config->activo))>Activar envío diario</label>
                 @endif

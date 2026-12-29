@@ -18,6 +18,7 @@ class ReporteCorreoController extends Controller
     {
         return view('correo-asistencia', [
             'config' => ScheduledReportConfig::actual(),
+            'horaRecomendada' => ScheduledReportConfig::horaRecomendada(),
             'pendientes' => Jornada::whereNotNull('reporte_pendiente')->count(),
         ]);
     }

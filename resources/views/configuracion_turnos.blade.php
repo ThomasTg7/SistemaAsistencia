@@ -92,7 +92,7 @@
                 <details class="desplegable">
                     <summary>Tolerancia</summary>
                     <div class="campos">
-                        <label>Tolerancia en minutos <input type="number" name="tolerancia_min" min="0" max="240" value="30" required><small>Se puede marcar esos minutos antes y después de cada rango.</small></label>
+                        <label>Tolerancia en minutos <input type="number" name="tolerancia_min" min="0" max="240" value="30" required><small>Se suma antes y después de cada rango de ingreso, salida y extra. El ingreso cierra a la hora de salida, sin tolerancia.</small></label>
                     </div>
                 </details>
                 <p class="error" role="alert"></p>
