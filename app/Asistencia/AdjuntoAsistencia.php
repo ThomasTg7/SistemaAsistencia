@@ -29,7 +29,7 @@ final class AdjuntoAsistencia
                 $j->trabajador->apellidos, $j->empresa->nombre, $j->turno->nombre,
                 $j->ingreso_at?->format('Y-m-d H:i'), $j->salida_at?->format('Y-m-d H:i'),
                 $j->extra_at?->format('Y-m-d H:i'), $j->horas_extra,
-                $j->estaVacia() ? 'Anulada' : $j->estado($ahora)->etiqueta(), $j->correcciones_count];
+                $j->estado($ahora)->etiqueta(), $j->correcciones_count];
             foreach ($fila as $k => $valor) {
                 $hoja->setCellValueExplicit([$k + 1, $i + 2], $valor, is_int($valor) ? DataType::TYPE_NUMERIC : DataType::TYPE_STRING);
             }

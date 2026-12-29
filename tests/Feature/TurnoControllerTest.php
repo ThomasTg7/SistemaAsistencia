@@ -35,7 +35,7 @@ class TurnoControllerTest extends TestCase
         $this->postJson('/turnos', $this->datos())->assertCreated();
 
         $turno = Turno::sole();
-        $this->assertSame([30, 10, true], [$turno->tolerancia_min, $turno->margen_extra_min, $turno->activo]);
+        $this->assertSame([30, true], [$turno->tolerancia_min, $turno->activo]);
         $this->assertSame('Entra lunes 17:00, sale martes 01:00, extras hasta martes 03:00', $turno->descripcion());
     }
 
@@ -79,11 +79,11 @@ class TurnoControllerTest extends TestCase
     {
         $turno = $this->crearTurnoNoche($this->prize);
 
-        $this->putJson("/turnos/{$turno->id}", $this->datos(['extras_hasta' => null, 'tolerancia_min' => 15, 'margen_extra_min' => 0]))
+        $this->putJson("/turnos/{$turno->id}", $this->datos(['extras_hasta' => null, 'tolerancia_min' => 15]))
             ->assertOk();
 
         $turno->refresh();
-        $this->assertSame([null, 15, 0], [$turno->extras_hasta, $turno->tolerancia_min, $turno->margen_extra_min]);
+        $this->assertSame([null, 15], [$turno->extras_hasta, $turno->tolerancia_min]);
     }
 
     public function test_copiar_omite_los_nombres_existentes(): void

@@ -24,6 +24,10 @@
     margin: 1rem 0;
 }
 
+.respaldos-seccion h2 {
+    margin-bottom: .75rem;
+}
+
 .respaldos-alertas, .respaldos-nota {
     padding: .75rem .9rem;
     border-radius: .5rem;

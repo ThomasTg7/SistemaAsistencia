@@ -84,7 +84,7 @@ class CorreoController extends Controller
             throw ValidationException::withMessages(['email' => 'Ese correo ya está registrado en otra cuenta.']);
         }
 
-        return redirect()->route('cuenta')->with('estado', 'Correo de recuperación confirmado.');
+        return redirect()->route('cuenta')->with('estado', 'Correo de recuperación confirmado.')->with('ofrecer_correo_envio', true);
     }
 
     private function bloquearCuenta(Request $request): Usuario

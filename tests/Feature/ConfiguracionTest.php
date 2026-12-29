@@ -76,4 +76,14 @@ class ConfiguracionTest extends TestCase
         $this->post('/temporadas', ['nombre' => 'Invierno', 'desde' => '2027-03-01', 'hasta' => '2026-04-01'])->assertSessionHasErrors('hasta');
         $this->actingAs($this->crearUsuario('coordinador'))->post('/temporadas')->assertForbidden();
     }
+
+    public function test_un_logo_que_no_sirve_explica_el_requisito(): void
+    {
+        $this->actingAs($this->crearUsuario());
+        $mensaje = 'Usa una imagen PNG, JPG o WEBP de hasta 2 MB y 3000 × 3000 píxeles.';
+        foreach ([UploadedFile::fake()->create('logo.xlsx', 10), UploadedFile::fake()->image('logo.png', 3001, 10), UploadedFile::fake()->image('logo.png')->size(2049)] as $logo) {
+            $this->post('/configuracion', ['nombre' => 'Los Álamos', 'duracion_sesion' => 480, 'logo' => $logo])
+                ->assertSessionHasErrors(['logo' => $mensaje]);
+        }
+    }
 }

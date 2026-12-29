@@ -59,10 +59,10 @@ class DemoSeederTest extends TestCase
         $ahora = CarbonImmutable::now();
         $jornadas = Jornada::all();
         $this->assertEqualsCanonicalizing(
-            array_column(EstadoJornada::cases(), 'value'),
+            array_diff(array_column(EstadoJornada::cases(), 'value'), [EstadoJornada::Anulada->value]),
             $jornadas->map(fn (Jornada $j) => $j->estado($ahora)->value)->unique()->all()
         );
-        $this->assertEqualsCanonicalizing([0, 1, 2], $jornadas->pluck('horas_extra')->unique()->all());
+        $this->assertEqualsCanonicalizing([0, 1], $jornadas->pluck('horas_extra')->unique()->all());
         $this->assertTrue($jornadas->contains('salida_automatica', true));
         $this->assertGreaterThan(0, Correccion::count());
         $this->assertGreaterThan(0, CambioTurno::count());

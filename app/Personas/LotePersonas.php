@@ -145,6 +145,9 @@ final class LotePersonas
             return ['El turno elegido pertenece a otra empresa.', $pendientes];
         }
         if ($accion === 'turno_fecha') {
+            if ($turno->id === $persona->turno_id) {
+                return [OperarPersonas::YA_ES_HABITUAL, []];
+            }
             if (! $persona->activo || ! $persona->periodosActividad()->incluye($datos['fecha'])->whereNull('fecha_retiro')->exists()) {
                 return ['La fecha queda fuera del período vigente de la persona.', []];
             }

@@ -14,18 +14,16 @@ class Turno extends Model
 
     protected $fillable = [
         'empresa_id', 'nombre', 'hora_entrada', 'hora_salida', 'extras_hasta',
-        'tolerancia_min', 'margen_extra_min', 'activo',
+        'tolerancia_min', 'activo',
     ];
 
     protected $attributes = [
         'tolerancia_min' => 30,
-        'margen_extra_min' => 10,
         'activo' => true,
     ];
 
     protected $casts = [
         'tolerancia_min' => 'integer',
-        'margen_extra_min' => 'integer',
         'activo' => 'boolean',
     ];
 
@@ -46,7 +44,6 @@ class Turno extends Model
             $this->hora_salida,
             $this->extras_hasta,
             $this->tolerancia_min,
-            $this->margen_extra_min,
             $fecha,
         );
     }

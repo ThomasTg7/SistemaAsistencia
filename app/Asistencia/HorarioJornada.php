@@ -12,7 +12,6 @@ final readonly class HorarioJornada
         public CarbonImmutable $fin,
         public ?CarbonImmutable $extrasHasta,
         public int $toleranciaMin,
-        public int $margenExtraMin,
     ) {}
 
     /** Devuelve null si se pide la ventana de extras y el turno no las tiene. */
@@ -22,7 +21,10 @@ final readonly class HorarioJornada
             return $this->extrasHasta === null ? null : $this->conTolerancia($this->fin, $this->extrasHasta);
         }
 
-        return $this->conTolerancia($this->inicio, $this->fin);
+        $ventana = $this->conTolerancia($this->inicio, $this->fin);
+
+        // Con el turno terminado ya no se puede ingresar; la tolerancia final es solo para salir.
+        return $tipo === TipoMarca::Ingreso ? new Ventana($ventana->desde, $this->fin) : $ventana;
     }
 
     public function ventanaTotal(): Ventana

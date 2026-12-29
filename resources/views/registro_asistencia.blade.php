@@ -20,6 +20,7 @@
         <div class="botones" id="resultado-acciones" hidden>
             <button type="button" class="b claro" id="verificar-marca" hidden>Comprobar</button>
             <button type="button" class="b claro" id="resultado-cerrar">Entendido</button>
+            <button type="button" class="b claro" id="confirmar-salida" hidden>Sí, registrar salida</button>
             <a class="b claro" id="resultado-sesion" href="{{ route('login') }}">Iniciar sesión</a>
         </div>
     </div>

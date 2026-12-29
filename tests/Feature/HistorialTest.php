@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Asistencia\OrigenMarca;
 use App\Asistencia\RegistrarMarca;
+use App\Asistencia\ReporteAsistencia;
 use App\Asistencia\TipoMarca;
 use App\Models\Jornada;
 use App\Models\ScheduledReportConfig;
@@ -42,7 +43,7 @@ class HistorialTest extends TestCase
     public function test_muestra_una_fila_por_jornada_con_totales(): void
     {
         $this->get('/historial-asistencia')->assertOk()
-            ->assertSeeInOrder(['Ana María Soto Pérez', '17:05', '01:55', '1 hora extra', '12.345.678-5', '00:58'])
+            ->assertSeeInOrder(['Ana María Soto Pérez', '17:05', '01:55', 'Con horas extra', '12.345.678-5', '00:58'])
             ->assertViewHas('totales', ['jornadas' => 1, 'horas_extra' => 1, 'por_resolver' => 0]);
         $this->get('/historial-asistencia?estado=incompleta')->assertOk()->assertSee('No hay jornadas con estos filtros');
         $this->get('/historial-asistencia/tabla-asistencias')->assertRedirect('/historial-asistencia');
@@ -100,7 +101,7 @@ class HistorialTest extends TestCase
         $this->assertSame(1, $this->jornada->fresh()->horas_extra);
 
         $this->putJson($url, $datos + ['password' => 'clave-de-prueba'])->assertOk();
-        $this->assertSame(2, $this->jornada->fresh()->horas_extra);
+        $this->assertSame('02:55', $this->jornada->fresh()->extra_at->format('H:i'));
         $this->get('/historial-asistencia')->assertSee('Olvidó marcar');
 
         $this->putJson($url, array_merge($datos, ['password' => 'clave-de-prueba', 'salida' => null]))->assertUnprocessable()
@@ -325,5 +326,20 @@ class HistorialTest extends TestCase
             'ingreso' => '2026-12-21T17:05', 'salida' => '2026-12-22T13:00', 'extra' => null,
             'motivo' => 'Error de tipeo', 'password' => 'clave-de-prueba',
         ])->assertUnprocessable()->assertJsonPath('message', 'Esa hora todavía no ocurre.');
+    }
+
+    public function test_las_anuladas_se_ven_solo_con_su_filtro(): void
+    {
+        $this->postJson("/jornadas/{$this->jornada->id}/anular", ['password' => 'clave-de-prueba', 'motivo' => 'Otra persona'])->assertOk();
+
+        $this->get('/historial-asistencia?estado=anulada')->assertOk()
+            ->assertSee('Anulada')->assertSee('Otra persona')->assertDontSee('data-corregir=', false)
+            ->assertViewHas('jornadas', fn ($jornadas) => $jornadas->total() === 1)
+            ->assertViewHas('totales', ['jornadas' => 1, 'horas_extra' => 0, 'por_resolver' => 0]);
+        foreach (['completa', 'incompleta', 'en_curso'] as $estado) {
+            $this->get("/historial-asistencia?estado=$estado")->assertViewHas('jornadas', fn ($jornadas) => $jornadas->total() === 0);
+        }
+        $this->assertSame(1, app(ReporteAsistencia::class)->excel(['estado' => 'anulada'])
+            ->getSheetByName('Registro Bruto')->getHighestDataRow() - 1);
     }
 }

@@ -14,6 +14,8 @@ use Illuminate\Validation\ValidationException;
 
 final class OperarPersonas
 {
+    public const YA_ES_HABITUAL = 'Ese ya es su turno habitual.';
+
     public static function reactivar(Trabajador $persona, string $fechaIngreso): void
     {
         DB::transaction(function () use ($persona, $fechaIngreso) {
@@ -97,6 +99,9 @@ final class OperarPersonas
             self::rechazar('La persona y su empresa deben estar activas.');
         }
         $turno = self::turnoActivo($empresa->id, $turnoId);
+        if ($turno->id === $persona->turno_id) {
+            self::rechazar(self::YA_ES_HABITUAL, estado: 422);
+        }
         if ($persona->jornadas()->withoutGlobalScope('empresa')->where('fecha', $fecha)->whereNotNull('ingreso_at')->exists()) {
             self::rechazar('Esa fecha ya tiene asistencia registrada.', estado: 422);
         }

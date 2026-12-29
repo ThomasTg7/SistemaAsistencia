@@ -100,7 +100,6 @@ class TurnoController extends Controller
             'hora_salida' => 'required|date_format:H:i',
             'extras_hasta' => 'nullable|date_format:H:i',
             'tolerancia_min' => 'sometimes|required|integer|between:0,240',
-            'margen_extra_min' => 'sometimes|required|integer|between:0,59',
         ], ['nombre.unique' => 'Ya existe un turno con ese nombre en la empresa.']);
 
         $datos['extras_hasta'] ??= null;

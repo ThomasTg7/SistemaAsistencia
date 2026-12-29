@@ -7,7 +7,7 @@ enum EstadoJornada: string
     case EnCurso = 'en_curso';
     case Completa = 'completa';
     case Incompleta = 'incompleta';
-    case PorRevisar = 'por_revisar';
+    case Anulada = 'anulada';
 
     public function etiqueta(): string
     {
@@ -15,7 +15,7 @@ enum EstadoJornada: string
             self::EnCurso => 'En curso',
             self::Completa => 'Completa',
             self::Incompleta => 'Incompleta',
-            self::PorRevisar => 'Por revisar',
+            self::Anulada => 'Anulada',
         };
     }
 }

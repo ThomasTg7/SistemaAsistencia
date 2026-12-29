@@ -12,6 +12,9 @@ use Illuminate\Support\Facades\DB;
 /** Registra una marca: elige la jornada, valida ventana y orden, y guarda. */
 final class RegistrarMarca
 {
+    /** Antes de este tiempo desde el ingreso, la salida se confirma. */
+    private const MINUTOS_SALIDA_TEMPRANA = 30;
+
     /**
      * $fechaForzada indica la jornada en un registro manual fuera de ventana, y exige $motivo.
      *
@@ -26,13 +29,15 @@ final class RegistrarMarca
         ?string $fechaForzada = null,
         ?string $motivo = null,
         ?string $operacion = null,
+        bool $confirmarSalidaTemprana = false,
     ): ResultadoMarca {
         $momento = $momento->setTimezone(VentanaTurno::ZONA);
 
-        return DB::transaction(function () use ($rut, $tipo, $momento, $origen, $usuario, $fechaForzada, $motivo, $operacion) {
+        return DB::transaction(function () use ($rut, $tipo, $momento, $origen, $usuario, $fechaForzada, $motivo, $operacion, $confirmarSalidaTemprana) {
             // El bloqueo pone en fila dos lecturas simultáneas de la misma persona.
-            $trabajador = Trabajador::select(Trabajador::CAMPOS_OPERATIVOS)->where('rut', Rut::normalizar($rut))->lockForUpdate()->first()
-                ?? throw new MarcaRechazada('Trabajador no encontrado.');
+            $rut = Rut::normalizar($rut);
+            $trabajador = Trabajador::select(Trabajador::CAMPOS_OPERATIVOS)->where('rut', $rut)->lockForUpdate()->first()
+                ?? throw new MarcaRechazada(Rut::valido($rut) ? 'Trabajador no encontrado.' : 'RUT no válido. Revisa el dígito verificador.');
 
             // Las bajas toman estos mismos bloqueos antes de consultar las jornadas.
             $empresa = Empresa::whereKey($trabajador->empresa_id)->sharedLock()->firstOrFail();
@@ -59,6 +64,9 @@ final class RegistrarMarca
             }
 
             $salidaAutomatica = $this->aplicar($jornada, $tipo, $momento);
+            if ($confirmarSalidaTemprana && $tipo === TipoMarca::Salida) {
+                $this->confirmarSalidaTemprana($trabajador, $jornada);
+            }
 
             if ($fechaForzada !== null) {
                 $jornada->nota = trim($jornada->nota."\nRegistro manual: ".trim($motivo));
@@ -88,7 +96,12 @@ final class RegistrarMarca
             ->values();
 
         if ($posibles->isEmpty()) {
-            throw new MarcaRechazada('Trabajador sin turno asignado.');
+            $ingreso = $trabajador->periodosActividad()->whereNull('fecha_retiro')
+                ->where('fecha_ingreso', '>', $momento->toDateString())->first()?->fecha_ingreso;
+
+            throw new MarcaRechazada($ingreso
+                ? "Su fecha de ingreso es {$ingreso->format('d/m/Y')}."
+                : 'Trabajador sin turno asignado.');
         }
 
         $abiertas = $posibles->filter(fn (Jornada $j) => $j->horario()->ventana($tipo)?->contiene($momento) ?? false);
@@ -167,9 +180,6 @@ final class RegistrarMarca
             throw new MarcaRechazada('Falta marcar ingreso.');
         }
 
-        // Quien pulsó Extra antes de tiempo (0 horas) puede corregirlo marcando otra vez.
-        $extraPrematura = $jornada->extra_at !== null && $jornada->horas_extra === 0;
-
         switch ($tipo) {
             case TipoMarca::Ingreso:
                 $this->rechazarRepetida($jornada->ingreso_at, 'ingreso');
@@ -178,7 +188,8 @@ final class RegistrarMarca
                 return false;
 
             case TipoMarca::Salida:
-                if (! ($jornada->salida_automatica && $extraPrematura)) {
+                // La salida que marca la persona vale más que la que completó el sistema.
+                if (! $jornada->salida_automatica) {
                     $this->rechazarRepetida($jornada->salida_at, 'salida');
                 }
                 if ($momento < $jornada->ingreso_at) {
@@ -193,12 +204,9 @@ final class RegistrarMarca
                 if ($jornada->extras_hasta === null) {
                     throw new MarcaRechazada('Este turno no tiene horas extra.');
                 }
-                if (! $extraPrematura) {
-                    $this->rechazarRepetida($jornada->extra_at, 'horas extra');
-                }
+                $this->rechazarRepetida($jornada->extra_at, 'horas extra');
                 $jornada->extra_at = $momento;
-                $jornada->horas_extra = CalculadoraExtras::horas($jornada->horario(), $momento);
-                $jornada->por_revisar = $jornada->horas_extra === 0;
+                $jornada->horas_extra = 1; // Solo indica que hubo extra; no cuenta horas.
 
                 if ($jornada->salida_at !== null) {
                     return false;
@@ -208,6 +216,22 @@ final class RegistrarMarca
 
                 return true;
         }
+    }
+
+    /** Una salida casi inmediata suele ser un error de botón y cerraría la jornada del día. */
+    private function confirmarSalidaTemprana(Trabajador $trabajador, Jornada $jornada): void
+    {
+        $minutos = (int) $jornada->ingreso_at->startOfMinute()->diffInMinutes($jornada->salida_at->startOfMinute());
+        if ($minutos >= self::MINUTOS_SALIDA_TEMPRANA) {
+            return;
+        }
+        $hace = match ($minutos) {
+            0 => 'menos de 1 minuto',
+            1 => '1 minuto',
+            default => "$minutos minutos",
+        };
+
+        throw new MarcaRechazada("Ingresó hace $hace. ¿Registrar salida?", porConfirmar: $trabajador->nombre_completo);
     }
 
     private function rechazarRepetida(?CarbonImmutable $anterior, string $nombre): void
@@ -263,10 +287,7 @@ final class RegistrarMarca
             return "{$nombre} a las {$momento->format('H:i')}.";
         }
 
-        $horas = $jornada->horas_extra === 1 ? '1 hora' : "{$jornada->horas_extra} horas";
-
-        return "Extra registrada: {$horas}."
-            .($salidaAutomatica ? " Salida completada a las {$jornada->salida_at->format('H:i')}." : '')
-            .($jornada->por_revisar ? ' Queda por revisar.' : '');
+        return "Horas extra registradas a las {$momento->format('H:i')}."
+            .($salidaAutomatica ? " Salida completada a las {$jornada->salida_at->format('H:i')}." : '');
     }
 }

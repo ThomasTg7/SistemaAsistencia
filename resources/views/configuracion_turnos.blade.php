@@ -29,7 +29,7 @@
                         'id' => $turno->id, 'nombre' => $turno->nombre, 'activo' => $turno->activo,
                         'hora_entrada' => $hora($turno->hora_entrada), 'hora_salida' => $hora($turno->hora_salida),
                         'extras_hasta' => $hora($turno->extras_hasta),
-                        'tolerancia_min' => $turno->tolerancia_min, 'margen_extra_min' => $turno->margen_extra_min,
+                        'tolerancia_min' => $turno->tolerancia_min,
                     ]) }}" @endif>
                         <span class="arriba">
                             <b>{{ $turno->nombre }}{{ $turno->activo ? '' : ' (desactivado)' }}</b>
@@ -90,10 +90,9 @@
                 </div>
                 <p class="suave">Deja «Extra hasta» vacío si el turno no tiene horas extra.</p>
                 <details class="desplegable">
-                    <summary>Tolerancia y horas extra</summary>
+                    <summary>Tolerancia</summary>
                     <div class="campos">
                         <label>Tolerancia en minutos <input type="number" name="tolerancia_min" min="0" max="240" value="30" required><small>Se puede marcar esos minutos antes y después de cada rango.</small></label>
-                        <label>Margen de hora extra en minutos <input type="number" name="margen_extra_min" min="0" max="59" value="10" required><small>Con 10, marcar 50 minutos cuenta 1 hora.</small></label>
                     </div>
                 </details>
                 <p class="error" role="alert"></p>

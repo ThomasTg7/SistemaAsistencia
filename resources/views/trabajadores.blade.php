@@ -149,7 +149,7 @@
             </div>
             <div class="dos">
                 <label>RUT <input name="rut" data-formato-rut maxlength="20" required autocomplete="off" placeholder="12.345.678-5"><small>Incluye el dígito verificador. Los puntos y el guion son opcionales.</small></label>
-                <label>Fecha de ingreso <input type="date" name="fecha_ingreso" required></label>
+                <label>Fecha de ingreso <input type="date" name="fecha_ingreso" required min="{{ $ingresoDesde }}" max="{{ $ingresoHasta }}"></label>
             </div>
             <label data-dato-asignacion>Empresa
                 <select name="empresa_id" required>

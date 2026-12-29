@@ -88,6 +88,12 @@ function textoError(r) {
     return r.datos.errors ? Object.values(r.datos.errors).flat().join(' ') : r.datos.message;
 }
 
+/** Escribe el error y lo deja a la vista: en el teléfono puede quedar bajo los botones. */
+function mostrarError(elemento, texto) {
+    elemento.textContent = texto;
+    elemento.scrollIntoView({ block: 'center' });
+}
+
 /** Vacía el formulario de un diálogo y lo abre. */
 function abrirDialogo(id) {
     const dialogo = document.getElementById(id);
@@ -137,7 +143,7 @@ function enviarFormulario(formulario, preparar, alGuardar = () => {}) {
             alGuardar(r.datos);
             return recargarCon(r.datos.message);
         }
-        error.textContent = textoError(r);
+        mostrarError(error, textoError(r));
     });
 }
 
@@ -151,3 +157,6 @@ document.addEventListener('click', (evento) => {
     const abrir = evento.target.closest('[data-abrir]');
     if (abrir) abrirDialogo(abrir.dataset.abrir);
 });
+
+// Preguntas que la página trae listas, como la que sigue a confirmar el correo.
+document.querySelectorAll('dialog[data-abrir-al-cargar]').forEach((dialogo) => dialogo.showModal());

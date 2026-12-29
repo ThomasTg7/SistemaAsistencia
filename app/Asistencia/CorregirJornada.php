@@ -66,8 +66,7 @@ final class CorregirJornada
             if (isset($cambios['salida_at'])) {
                 $jornada->salida_automatica = false;
             }
-            $jornada->horas_extra = $extra === null ? 0 : CalculadoraExtras::horas($jornada->horario(), $extra);
-            $jornada->por_revisar = $extra !== null && $jornada->horas_extra === 0;
+            $jornada->horas_extra = (int) ($extra !== null);
             $jornada->save();
             $jornada->correcciones()->createMany(array_values($cambios));
 

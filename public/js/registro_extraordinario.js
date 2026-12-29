@@ -36,9 +36,9 @@ formManual.addEventListener('submit', async (evento) => {
         avisar(`${r.datos.data.nombres} ${r.datos.data.apellidos}: ${r.datos.message}`);
         return;
     }
-    error.textContent = textoError(r);
     if (r.datos.fuera_de_ventana) {
         pedirMotivo(true);
         formManual.elements.fecha_jornada.value = datos.fecha;
     }
+    mostrarError(error, textoError(r));
 });

@@ -6,6 +6,7 @@ use App\Asistencia\TurnoVigente;
 use App\Personas\BajaOperativa;
 use App\Personas\ConsultaPersonas;
 use App\Personas\LotePersonas;
+use App\Personas\ReglasPersona;
 use App\Support\Actividad;
 use App\Support\CodigoQr;
 use Illuminate\Database\Eloquent\Collection;
@@ -36,7 +37,7 @@ class LotePersonasController extends Controller
             'empresa_id' => 'exclude_unless:accion,trasladar|required|integer|min:1',
             'turno_id' => 'exclude_unless:accion,trasladar,turno_habitual,turno_fecha|required|integer|min:1',
             'fecha' => 'exclude_unless:accion,turno_fecha|required|date_format:Y-m-d|after_or_equal:'.TurnoVigente::hoy(),
-            'fecha_ingreso' => 'exclude_unless:accion,reactivar|required|date_format:Y-m-d',
+            'fecha_ingreso' => ['exclude_unless:accion,reactivar', ...ReglasPersona::fechaIngreso('date_format:Y-m-d')],
         ]);
         $accion = $datos['accion'];
         abort_unless(isset(LotePersonas::accionesPermitidas()[$accion]), 403);

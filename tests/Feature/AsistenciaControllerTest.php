@@ -55,7 +55,7 @@ class AsistenciaControllerTest extends TestCase
             ],
         ]);
         $this->alas('2026-12-22 02:55')->marcar('horas_extras', 'rut', '12.345.678-5')->assertCreated()
-            ->assertJsonPath('data.horas_extra', 2)->assertJsonPath('data.salida_automatica', true);
+            ->assertJsonPath('data.horas_extra', 1)->assertJsonPath('data.salida_automatica', true);
 
         $marcas = Marca::orderBy('id')->get();
         $this->assertSame([OrigenMarca::Qr, OrigenMarca::Automatica, OrigenMarca::Rut], $marcas->pluck('origen')->all());
@@ -103,7 +103,7 @@ class AsistenciaControllerTest extends TestCase
         $this->actingAs($this->crearUsuario());
         $this->postJson('/asistencia/registrar-extraordinario', $datos)->assertUnprocessable()
             ->assertJsonPath('fuera_de_ventana', true)
-            ->assertJsonPath('message', 'Fuera de horario. Ingreso permitido de 16:30 a 01:30.');
+            ->assertJsonPath('message', 'Fuera de horario. Ingreso permitido de 16:30 a 01:00.');
         $this->postJson('/asistencia/registrar-extraordinario', $datos + ['fecha_jornada' => '2026-12-21', 'motivo' => 'Sin luz'])
             ->assertCreated();
 
@@ -183,5 +183,48 @@ class AsistenciaControllerTest extends TestCase
         $this->assertSame(1, Marca::count());
         $this->actingAs($this->crearUsuario());
         $this->getJson("/asistencia/confirmacion/$id")->assertNotFound();
+    }
+
+    public function test_salida_recien_ingresada_pide_confirmacion(): void
+    {
+        $this->alas('2026-12-21 17:05')->marcar('ingreso')->assertCreated();
+
+        $this->alas('2026-12-21 17:06')->marcar('salida')->assertUnprocessable()
+            ->assertJsonPath('confirmar', true)
+            ->assertJsonPath('persona', 'Ana María Soto Pérez')
+            ->assertJsonPath('message', 'Ingresó hace 1 minuto. ¿Registrar salida?');
+        $this->assertNull(Jornada::sole()->salida_at);
+        $this->assertSame(1, Marca::count());
+
+        $this->postJson('/registro-asistencia', [
+            'rut' => '12345678-5', 'tipo' => 'salida', 'origen' => 'qr', 'confirmada' => true,
+        ])->assertCreated()->assertJsonPath('message', 'Salida registrada a las 17:06.');
+    }
+
+    public function test_la_confirmacion_de_salida_termina_a_los_30_minutos(): void
+    {
+        $this->alas('2026-12-21 17:05:50')->marcar('ingreso')->assertCreated();
+        $this->alas('2026-12-21 17:05:55')->marcar('salida')->assertJsonPath('message', 'Ingresó hace menos de 1 minuto. ¿Registrar salida?');
+        $this->alas('2026-12-21 17:34')->marcar('salida')->assertUnprocessable()
+            ->assertJsonPath('message', 'Ingresó hace 29 minutos. ¿Registrar salida?');
+        $this->alas('2026-12-21 17:35')->marcar('salida')->assertCreated();
+    }
+
+    public function test_salida_manual_no_pide_confirmacion(): void
+    {
+        $this->actingAs($this->crearUsuario());
+        $this->alas('2026-12-21 18:00')->marcar('ingreso')->assertCreated();
+        $this->alas('2026-12-21 18:30')->postJson('/asistencia/registrar-extraordinario', [
+            'rut' => '12345678-5', 'tipo' => 'salida', 'fecha' => '2026-12-21', 'hora' => '18:05',
+        ])->assertCreated();
+    }
+
+    public function test_distingue_un_rut_mal_escrito_de_uno_inexistente(): void
+    {
+        $this->alas('2026-12-21 17:05');
+        $this->marcar('ingreso', 'rut', '12.345.678-0')->assertUnprocessable()
+            ->assertJsonPath('message', 'RUT no válido. Revisa el dígito verificador.');
+        $this->marcar('ingreso', 'rut', '11.111.111-1')->assertUnprocessable()
+            ->assertJsonPath('message', 'Trabajador no encontrado.');
     }
 }

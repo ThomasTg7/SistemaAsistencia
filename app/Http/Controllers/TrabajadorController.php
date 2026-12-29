@@ -36,6 +36,7 @@ class TrabajadorController extends Controller
     public function index(Request $request)
     {
         [$consulta, $estados, $filtros] = ConsultaPersonas::filtrar($request->query());
+        [$ingresoDesde, $ingresoHasta] = ReglasPersona::limitesIngreso();
 
         return view('trabajadores', [
             'trabajadores' => $consulta->with(['empresa', 'turnoHabitual'])
@@ -45,6 +46,8 @@ class TrabajadorController extends Controller
             'empresas' => Empresa::orderBy('nombre')->get(),
             'turnos' => Turno::where('activo', true)->orderBy('hora_entrada')->get(),
             'filtros' => $filtros,
+            'ingresoDesde' => $ingresoDesde,
+            'ingresoHasta' => $ingresoHasta,
         ]);
     }
 
@@ -115,7 +118,7 @@ class TrabajadorController extends Controller
             'empresa_id' => 'required|integer|exists:empresas,id',
             'rut' => [...ReglasPersona::rut(), 'unique:trabajadores,rut'],
             'turno_id' => $this->reglaTurno($request->input('empresa_id')),
-            'banco_otro' => 'nullable|string|max:100',
+            'banco_otro' => ReglasPersona::BANCO_OTRO,
             ...ReglasPersona::datos(),
         ], ReglasPersona::MENSAJES);
 
@@ -192,7 +195,7 @@ class TrabajadorController extends Controller
             'empresa_id' => 'sometimes|required|integer',
             'turno_id' => 'sometimes|required|integer',
             'confirmar_cambios' => 'sometimes|integer|min:0',
-            'banco_otro' => 'nullable|string|max:100',
+            'banco_otro' => ReglasPersona::BANCO_OTRO,
             ...ReglasPersona::datos(),
         ], ReglasPersona::MENSAJES);
 
@@ -215,7 +218,7 @@ class TrabajadorController extends Controller
             if ($privados) {
                 $cambios += array_intersect_key($datos, array_flip(Trabajador::CAMPOS_PRIVADOS));
                 if (($cambios['banco'] ?? null) === 'Otro') {
-                    $cambios['banco'] = $datos['banco_otro'] ?? null;
+                    $cambios['banco'] = $datos['banco_otro'];
                 }
             }
             $trabajador->fill($cambios);
@@ -261,7 +264,7 @@ class TrabajadorController extends Controller
 
     public function reactivar(Request $request, Trabajador $trabajador): JsonResponse
     {
-        $datos = $request->validate(['fecha_ingreso' => 'required|date_format:Y-m-d']);
+        $datos = $request->validate(['fecha_ingreso' => ReglasPersona::fechaIngreso('date_format:Y-m-d')]);
         OperarPersonas::reactivar($trabajador, $datos['fecha_ingreso']);
 
         return response()->json(['message' => 'La persona quedó activa con el mismo RUT.']);

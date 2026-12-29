@@ -73,10 +73,10 @@ class ReporteAsistenciaTest extends TestCase
         $hoja = $this->hoja('Registro Bruto');
         $this->assertSame(['Nombres', 'Apellidos', 'RUT', 'Empresa', 'Turno', 'Fecha Turno', 'H. Ingreso', 'H. Salida', 'H. Extras', 'Horas Extras', 'Estado'],
             $hoja->toArray()[0]);
-        $this->assertSame([['Ana María', 'Soto Pérez', '12.345.678-5', 'Prize', 'Noche', '21/12/2026', '17:05', '00:58', '02:55', '2', 'Completa']], $this->filas($hoja));
+        $this->assertSame([['Ana María', 'Soto Pérez', '12.345.678-5', 'Prize', 'Noche', '21/12/2026', '17:05', '00:58', '02:55', '1', 'Completa']], $this->filas($hoja));
     }
 
-    public function test_resumen_suma_horas_por_mes(): void
+    public function test_resumen_cuenta_dias_con_extra_por_mes(): void
     {
         $this->noche('2026-11-30', '01:55');
         $this->noche('2026-12-20', '02:55');
@@ -86,7 +86,7 @@ class ReporteAsistenciaTest extends TestCase
         $filas = array_map(fn ($f) => array_slice($f, 2), $this->filas($this->hoja('Cuenta de asistencias')));
         $this->assertEqualsCanonicalizing([
             ['12.345.678-5', 'Prize', 'Noche', '2026', 'noviembre', '1', '1', '1'],
-            ['12.345.678-5', 'Prize', 'Noche', '2026', 'diciembre', '2', '2', '3'],
+            ['12.345.678-5', 'Prize', 'Noche', '2026', 'diciembre', '2', '2', '2'],
             ['11.111.111-1', 'Prize', 'Noche', 'N/A', 'N/A', '0', '0', '0'],
         ], $filas);
     }
@@ -96,6 +96,33 @@ class ReporteAsistenciaTest extends TestCase
         $this->marcar(TipoMarca::Ingreso, '2026-12-21 17:05');
 
         $this->assertSame([['Ana María', 'Soto Pérez', '12.345.678-5', '21/12/2026', '1', '0', '0']], $this->filas($this->hoja('Hoja Optimizada')));
+    }
+
+    public function test_la_extra_es_uno_en_todas_las_hojas(): void
+    {
+        $this->noche('2026-12-21', '01:30');
+
+        $libro = app(ReporteAsistencia::class)->excel();
+        foreach (['Cuenta de asistencias' => 'J2', 'Registro Bruto' => 'J2', 'Hoja Optimizada' => 'G2'] as $nombre => $celda) {
+            $this->assertSame(1, $libro->getSheetByName($nombre)->getCell($celda)->getValue(), $nombre);
+        }
+    }
+
+    public function test_la_migracion_deja_en_uno_las_extras_antiguas(): void
+    {
+        $pendiente = $this->noche('2026-12-20', '01:30');
+        $normal = $this->noche('2026-12-21', '02:55');
+        $sinExtra = $this->noche('2026-12-22');
+        DB::table('jornadas')->update(['reporte_pendiente' => null]);
+        DB::table('jornadas')->where('id', $pendiente->id)->update(['horas_extra' => 0, 'por_revisar' => true]);
+        DB::table('jornadas')->where('id', $normal->id)->update(['horas_extra' => 2]);
+
+        (require database_path('migrations/2026_12_29_010000_dejar_extras_en_uno.php'))->up();
+
+        $this->assertSame([1, 1, 0], [$pendiente->fresh()->horas_extra, $normal->fresh()->horas_extra, $sinExtra->fresh()->horas_extra]);
+        $this->assertNotNull($pendiente->fresh()->reporte_pendiente);
+        $this->assertNull($normal->fresh()->reporte_pendiente);
+        $this->assertDatabaseMissing('jornadas', ['por_revisar' => true]);
     }
 
     public function test_mil_cinco_jornadas_de_la_misma_fecha_sin_perder_ni_repetir(): void
@@ -160,12 +187,9 @@ class ReporteAsistenciaTest extends TestCase
         $this->noche('2026-12-21');
         $this->marcar(TipoMarca::Ingreso, '2026-12-21 17:00', $turno('11111111-1'));
         $this->marcar(TipoMarca::Ingreso, '2026-12-22 17:00', $turno('22222222-2'));
-        $equivocado = $turno('33333333-3');
-        $this->marcar(TipoMarca::Ingreso, '2026-12-22 17:00', $equivocado);
-        $this->marcar(TipoMarca::Extra, '2026-12-23 00:45', $equivocado);
         CarbonImmutable::setTestNow($ahora = $this->hora('2026-12-23 03:30'));
 
-        foreach (['completa' => '12.345.678-5', 'incompleta' => '11.111.111-1', 'en_curso' => '22.222.222-2', 'por_revisar' => '33.333.333-3'] as $estado => $rut) {
+        foreach (['completa' => '12.345.678-5', 'incompleta' => '11.111.111-1', 'en_curso' => '22.222.222-2'] as $estado => $rut) {
             $j = app(ReporteAsistencia::class)->consulta(['estado' => $estado])->sole();
             $this->assertSame([$rut, $estado], [$j->trabajador->rut, $j->estado($ahora)->value]);
         }

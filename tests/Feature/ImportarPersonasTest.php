@@ -269,4 +269,12 @@ class ImportarPersonasTest extends TestCase
         $this->assertSame('Ana María', $persona->fresh()->nombres);
         $this->assertSame(2, $persona->periodosActividad()->count());
     }
+
+    public function test_avisa_si_la_fecha_de_ingreso_queda_fuera_de_limites(): void
+    {
+        $this->travelTo('2026-12-29 10:00');
+        $this->subir($this->archivo([self::ENCABEZADOS, ['Prize', 'Día', 'Ana', 'Soto', '12.345.678-5', '01/12/2062']]))
+            ->assertOk()->assertJsonCount(0, 'nuevas')
+            ->assertJsonPath('errores.0.mensaje', 'La fecha de ingreso debe estar entre 01/01/1950 y 29/12/2027.');
+    }
 }

@@ -12,7 +12,7 @@ class VentanaTurnoTest extends TestCase
 {
     private function noche(string $fecha = '2026-12-21'): HorarioJornada
     {
-        return VentanaTurno::paraFecha('17:00', '01:00', '03:00', 30, 10, $fecha);
+        return VentanaTurno::paraFecha('17:00', '01:00', '03:00', 30, $fecha);
     }
 
     private function hora(string $local): CarbonImmutable
@@ -34,7 +34,7 @@ class VentanaTurnoTest extends TestCase
         $h = $this->noche();
 
         $this->assertSame('2026-12-21 16:30', $h->ventana(TipoMarca::Ingreso)->desde->format('Y-m-d H:i'));
-        $this->assertSame('2026-12-22 01:30', $h->ventana(TipoMarca::Ingreso)->hasta->format('Y-m-d H:i'));
+        $this->assertSame('2026-12-22 01:00', $h->ventana(TipoMarca::Ingreso)->hasta->format('Y-m-d H:i'));
         $this->assertSame('2026-12-21 16:30', $h->ventana(TipoMarca::Salida)->desde->format('Y-m-d H:i'));
         $this->assertSame('2026-12-22 01:30', $h->ventana(TipoMarca::Salida)->hasta->format('Y-m-d H:i'));
         $this->assertSame('2026-12-22 00:30', $h->ventana(TipoMarca::Extra)->desde->format('Y-m-d H:i'));
@@ -45,7 +45,7 @@ class VentanaTurnoTest extends TestCase
 
     public function test_turno_dia_sin_extras_no_tiene_ventana_extra(): void
     {
-        $h = VentanaTurno::paraFecha('07:00', '16:00', null, 30, 10, '2026-12-21');
+        $h = VentanaTurno::paraFecha('07:00', '16:00', null, 30, '2026-12-21');
 
         $this->assertNull($h->ventana(TipoMarca::Extra));
         $this->assertSame('2026-12-21 16:30', $h->ventanaTotal()->hasta->format('Y-m-d H:i'));
@@ -53,7 +53,7 @@ class VentanaTurnoTest extends TestCase
 
     public function test_solo_las_extras_cruzan_medianoche(): void
     {
-        $h = VentanaTurno::paraFecha('15:00', '23:30', '01:30', 30, 10, '2026-12-21');
+        $h = VentanaTurno::paraFecha('15:00', '23:30', '01:30', 30, '2026-12-21');
 
         $this->assertSame('2026-12-21 23:30', $h->fin->format('Y-m-d H:i'));
         $this->assertSame('2026-12-22 01:30', $h->extrasHasta->format('Y-m-d H:i'));
@@ -67,7 +67,7 @@ class VentanaTurnoTest extends TestCase
 
     public function test_acepta_horas_con_segundos_como_las_entrega_mysql(): void
     {
-        $h = VentanaTurno::paraFecha('17:00:00', '01:00:00', '03:00:00', 30, 10, '2026-12-21');
+        $h = VentanaTurno::paraFecha('17:00:00', '01:00:00', '03:00:00', 30, '2026-12-21');
 
         $this->assertSame('2026-12-22 03:00:00', $h->extrasHasta->format('Y-m-d H:i:s'));
     }

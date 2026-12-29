@@ -118,7 +118,7 @@ class DemoSeeder extends Seeder
         $marcas = match (true) {
             $caso <= 7 => [],                                                      // Faltó.
             $caso <= 12 => [$ingreso],                                             // Olvidó la salida.
-            $caso <= 15 => [$ingreso, [TipoMarca::Extra, $horario->fin->subMinutes(15)]], // Extra antes de tiempo.
+            $caso <= 15 => [$ingreso, [TipoMarca::Extra, $horario->fin->subMinutes(15)]], // Extra marcada muy pronto.
             $caso <= 25 => [$ingreso, $extra],                                     // Extra sin salida.
             $caso <= 50 => [$ingreso, $salida, $extra],
             default => [$ingreso, $salida],
@@ -134,7 +134,7 @@ class DemoSeeder extends Seeder
 
     private function corregirUna(CarbonImmutable $ahora): void
     {
-        $jornada = Jornada::whereNull('salida_at')->where('por_revisar', false)
+        $jornada = Jornada::whereNull('salida_at')
             ->where('cierra_at', '<', $ahora->subDays(2)->utc()->toDateTimeString())->orderBy('id')->first();
         if ($jornada) {
             $this->corregir->corregir($jornada, $jornada->ingreso_at, $jornada->fin_programado, null, 'Olvidó marcar la salida', 'admin');

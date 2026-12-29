@@ -104,7 +104,8 @@ class TrabajadorTurnoTest extends TestCase
         $ana = $this->crearTrabajador($this->noche);
         $url = "/trabajadores/{$ana->id}/cambios-turno";
 
-        $this->postJson($url, ['fecha' => '2026-12-22', 'turno_id' => $this->noche->id])->assertCreated();
+        $tarde = $this->noche->empresa->turnos()->create(['nombre' => 'Tarde', 'hora_entrada' => '14:00', 'hora_salida' => '22:00']);
+        $this->postJson($url, ['fecha' => '2026-12-22', 'turno_id' => $tarde->id])->assertCreated();
         $this->postJson($url, ['fecha' => '2026-12-22', 'turno_id' => $this->dia->id])->assertCreated();
         $cambio = CambioTurno::sole();
         $this->assertSame($this->dia->id, $cambio->turno_id);
@@ -285,5 +286,57 @@ class TrabajadorTurnoTest extends TestCase
         $this->assertSame('Fundo Norte', $empresa->fresh()->nombre);
         $this->assertSame($empresa->id, $this->noche->fresh()->empresa_id);
         $this->assertSame('Fundo Otro', $otra->fresh()->nombre);
+    }
+
+    public function test_no_programa_el_mismo_turno_habitual(): void
+    {
+        $ana = $this->crearTrabajador($this->noche);
+        $this->postJson("/trabajadores/{$ana->id}/cambios-turno", ['fecha' => '2026-12-22', 'turno_id' => $this->noche->id])
+            ->assertUnprocessable()->assertJsonPath('message', 'Ese ya es su turno habitual.');
+        $this->assertSame(0, CambioTurno::count());
+    }
+
+    public function test_la_fecha_de_ingreso_tiene_limites(): void
+    {
+        $this->travelTo($this->hora('2026-12-29 10:00'));
+        $mensaje = 'La fecha de ingreso debe estar entre 01/01/1950 y 29/12/2027.';
+        foreach (['1026-12-29', '1949-12-31', '2027-12-30', '2062-12-29'] as $fecha) {
+            $this->postJson('/trabajadores', $this->datos(['fecha_ingreso' => $fecha]))
+                ->assertUnprocessable()->assertJsonPath('errors.fecha_ingreso.0', $mensaje);
+        }
+        $this->postJson('/trabajadores', $this->datos(['fecha_ingreso' => '1950-01-01']))->assertCreated();
+        $this->postJson('/trabajadores', $this->datos(['rut' => '11.111.111-1', 'fecha_ingreso' => '2027-12-29']))->assertCreated();
+
+        $luis = Trabajador::where('rut', '12.345.678-5')->sole();
+        $this->putJson('/trabajadores/update', ['id' => $luis->id] + $this->datos(['fecha_ingreso' => '2062-12-29']))
+            ->assertUnprocessable()->assertJsonPath('errors.fecha_ingreso.0', $mensaje);
+        $this->postJson("/trabajadores/{$luis->id}/baja")->assertOk();
+        $this->postJson("/trabajadores/{$luis->id}/reactivar", ['fecha_ingreso' => '2062-12-29'])
+            ->assertUnprocessable()->assertJsonPath('errors.fecha_ingreso.0', $mensaje);
+    }
+
+    public function test_banco_otro_exige_el_nombre_y_no_borra_el_guardado(): void
+    {
+        $mensaje = 'Escribe el nombre del banco o elige «Sin indicar».';
+        $this->postJson('/trabajadores', $this->datos(['banco' => 'Otro', 'banco_otro' => ' ']))
+            ->assertUnprocessable()->assertJsonPath('errors.banco_otro.0', $mensaje);
+        $this->postJson('/trabajadores', $this->datos(['banco' => 'Otro', 'banco_otro' => 'Coopeuch']))->assertCreated();
+
+        $luis = Trabajador::sole();
+        $this->putJson('/trabajadores/update', ['id' => $luis->id] + $this->datos(['banco' => 'Otro', 'banco_otro' => '']))
+            ->assertUnprocessable()->assertJsonPath('errors.banco_otro.0', $mensaje);
+        $this->assertSame('Coopeuch', $luis->fresh()->banco);
+        $this->putJson('/trabajadores/update', ['id' => $luis->id] + $this->datos(['banco' => '', 'banco_otro' => '']))->assertOk();
+        $this->assertNull($luis->fresh()->banco);
+    }
+
+    public function test_telefono_y_cuenta_no_aceptan_letras(): void
+    {
+        $this->postJson('/trabajadores', $this->datos(['numero_contacto' => 'no tengo', 'numero_cuenta' => '12a']))
+            ->assertUnprocessable()
+            ->assertJsonPath('errors.numero_contacto.0', 'El teléfono solo admite números, espacios, +, guiones y paréntesis.')
+            ->assertJsonPath('errors.numero_cuenta.0', 'El número de cuenta solo admite números, espacios y guiones.');
+        $this->postJson('/trabajadores', $this->datos(['numero_contacto' => '+56 (9) 1234-5678', 'numero_cuenta' => '000-12 345']))
+            ->assertCreated();
     }
 }

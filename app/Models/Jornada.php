@@ -32,8 +32,8 @@ class Jornada extends Model
 
     protected $attributes = [
         'salida_automatica' => false,
-        'horas_extra' => 0,
-        'por_revisar' => false,
+        'horas_extra' => 0, // 1 si hubo extra, 0 si no.
+        'margen_extra_min' => 0, // Sin uso; la columna es obligatoria.
     ];
 
     protected $casts = [
@@ -46,10 +46,8 @@ class Jornada extends Model
         'salida_at' => FechaHoraChile::class,
         'extra_at' => FechaHoraChile::class,
         'tolerancia_min' => 'integer',
-        'margen_extra_min' => 'integer',
         'horas_extra' => 'integer',
         'salida_automatica' => 'boolean',
-        'por_revisar' => 'boolean',
     ];
 
     public function trabajador(): BelongsTo
@@ -91,7 +89,6 @@ class Jornada extends Model
         $this->fin_programado = $horario->fin;
         $this->extras_hasta = $horario->extrasHasta;
         $this->tolerancia_min = $horario->toleranciaMin;
-        $this->margen_extra_min = $horario->margenExtraMin;
         $this->cierra_at = $horario->ventanaTotal()->hasta;
     }
 
@@ -103,23 +100,20 @@ class Jornada extends Model
             $this->fin_programado,
             $this->extras_hasta,
             $this->tolerancia_min,
-            $this->margen_extra_min,
         );
     }
 
-    /** Sin salida y con la ventana cerrada, o con una extra que alguien debe revisar. */
+    /** Con ingreso, sin salida y con la ventana cerrada. */
     public function scopePorResolver(Builder $consulta, CarbonImmutable $ahora): void
     {
-        $consulta->whereNotNull('ingreso_at')->where(fn (Builder $q) => $q
-            ->where('por_revisar', true)
-            ->orWhere(fn (Builder $sin) => $sin->whereNull('salida_at')
-                ->where('cierra_at', '<', $ahora->utc()->startOfMinute()->toDateTimeString())));
+        $consulta->whereNotNull('ingreso_at')->whereNull('salida_at')
+            ->where('cierra_at', '<', $ahora->utc()->startOfMinute()->toDateTimeString());
     }
 
     public function estado(CarbonImmutable $ahora): EstadoJornada
     {
         return match (true) {
-            $this->por_revisar => EstadoJornada::PorRevisar,
+            $this->estaVacia() => EstadoJornada::Anulada,
             $this->salida_at !== null => EstadoJornada::Completa,
             $ahora->startOfMinute() <= $this->cierra_at => EstadoJornada::EnCurso,
             default => EstadoJornada::Incompleta,

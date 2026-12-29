@@ -65,4 +65,23 @@
 
         <form method="POST" action="{{ route('logout') }}">@csrf<button type="submit" class="b claro">Cerrar sesión</button></form>
     </div>
+
+    @if($envio)
+        <dialog id="dialogo-correo-envio" aria-labelledby="titulo-correo-envio" data-abrir-al-cargar>
+            <h2 id="titulo-correo-envio">¿Usar este correo también para la asistencia?</h2>
+            <form method="POST" action="{{ route('ajustes.correo.recuperacion') }}" class="campos">
+                @csrf
+                <p>Tu correo de recuperación quedó confirmado<br><strong style="overflow-wrap:anywhere">{{ auth()->user()->email }}</strong></p>
+                <p>Si aceptas, ahí llegarán los Excel de asistencia, con nombres, RUT y horarios de todas las empresas.</p>
+                @if($envio->correo)
+                    <p>Reemplazará a <strong style="overflow-wrap:anywhere">{{ $envio->correo }}</strong>, que dejará de recibirlos.</p>
+                @endif
+                <p>{{ $envio->activo ? 'El envío diario está activo a las '.$envio->hora.'.' : 'El envío diario está pausado y seguirá así. Puedes activarlo en Correo de asistencia.' }}</p>
+                <div class="guardar">
+                    <button type="submit" class="b">Aceptar</button>
+                    <button type="button" class="b claro" data-cerrar>No, gracias</button>
+                </div>
+            </form>
+        </dialog>
+    @endif
 @endsection

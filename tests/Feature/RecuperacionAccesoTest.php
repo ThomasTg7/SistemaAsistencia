@@ -3,9 +3,11 @@
 namespace Tests\Feature;
 
 use App\Models\Ajustes;
+use App\Models\ScheduledReportConfig;
 use App\Models\Usuario;
 use App\Notifications\ConfirmarCorreo;
 use App\Notifications\RecuperarClave;
+use App\Support\AccesoCuenta;
 use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
@@ -94,6 +96,48 @@ class RecuperacionAccesoTest extends TestCase
         $this->assertSame('nueva@example.test', $cuenta->fresh()->email);
         $this->assertNull($cuenta->fresh()->email_pendiente);
         $this->get($url)->assertForbidden();
+    }
+
+    public function test_al_confirmar_el_correo_ofrece_usarlo_para_el_envio_de_asistencia(): void
+    {
+        $admin = $this->cuenta('jefa', 'admin');
+        ScheduledReportConfig::actual()->forceFill(['correo' => 'antiguo@example.test', 'hora' => '07:30', 'activo' => true])->save();
+
+        $this->confirmarCorreo($admin, 'jefa@example.test')->assertSee('id="dialogo-correo-envio"', false)
+            ->assertSee('antiguo@example.test');
+        $this->assertSame('antiguo@example.test', ScheduledReportConfig::actual()->correo);
+        $this->get(route('cuenta'))->assertDontSee('id="dialogo-correo-envio"', false);
+
+        $this->post(route('ajustes.correo.recuperacion'))->assertRedirect(route('cuenta'))->assertSessionHasNoErrors();
+        $config = ScheduledReportConfig::actual();
+        $this->assertSame(['jefa@example.test', '07:30', true], [$config->correo, $config->hora, $config->activo]);
+
+        // Ya es el mismo correo: no hay nada que preguntar.
+        $admin->fresh()->forceFill(['email' => 'otra@example.test'])->save();
+        $this->confirmarCorreo($admin->fresh(), 'jefa@example.test')->assertDontSee('id="dialogo-correo-envio"', false);
+    }
+
+    public function test_usar_el_correo_de_recuperacion_no_activa_el_envio_ni_pisa_uno_en_curso(): void
+    {
+        $admin = $this->cuenta('jefa', 'admin');
+        $this->actingAs($admin)->post(route('ajustes.correo.recuperacion'))->assertSessionHasErrors('correo');
+        $this->assertNull(ScheduledReportConfig::actual()->correo);
+
+        $this->confirmarCorreo($admin, 'jefa@example.test')->assertSee('id="dialogo-correo-envio"', false);
+        $this->post(route('ajustes.correo.recuperacion'))->assertSessionHasNoErrors();
+        $this->assertFalse(ScheduledReportConfig::actual()->activo);
+
+        ScheduledReportConfig::actual()->forceFill(['correo' => 'antiguo@example.test', 'en_proceso' => ['inicio' => 'x', 'versiones' => []]])->save();
+        $this->post(route('ajustes.correo.recuperacion'))->assertSessionHasErrors('correo');
+        $this->assertSame('antiguo@example.test', ScheduledReportConfig::actual()->correo);
+    }
+
+    public function test_quien_no_administra_no_puede_usar_su_correo_para_el_envio(): void
+    {
+        $cuenta = $this->cuenta('recepcion');
+        $this->confirmarCorreo($cuenta, 'recepcion@example.test')->assertDontSee('id="dialogo-correo-envio"', false);
+        $this->post(route('ajustes.correo.recuperacion'))->assertForbidden();
+        $this->assertNull(ScheduledReportConfig::actual()->correo);
     }
 
     public function test_clave_temporal_de_un_solo_ingreso_impide_operar_hasta_el_cambio_y_vence(): void
@@ -211,6 +255,25 @@ class RecuperacionAccesoTest extends TestCase
         $this->post(route('login'), $datos)->assertTooManyRequests();
         $this->travel(61)->seconds();
         $this->post(route('login'), $datos)->assertSessionHasErrors('usuario');
+    }
+
+    /** Pide el cambio, abre el enlace recibido y devuelve la página de la cuenta. */
+    private function confirmarCorreo(Usuario $cuenta, string $correo): TestResponse
+    {
+        config(['auth.recuperacion_correo' => true]);
+        Notification::fake();
+        $this->actingAs($cuenta)->withSession([AccesoCuenta::VERSION => $cuenta->fresh()->version_sesion])
+            ->post(route('correo.solicitar'), ['email' => $correo, 'current_password' => 'clave-anterior'])->assertSessionHasNoErrors();
+        $url = null;
+        Notification::assertSentOnDemand(ConfirmarCorreo::class, function ($notificacion) use (&$url): bool {
+            $url = $notificacion->url;
+
+            return true;
+        });
+        $this->get($url)->assertRedirect(route('cuenta'));
+
+        // Cada petición real vuelve a leer la cuenta; en la prueba hay que hacerlo a mano.
+        return $this->actingAs($cuenta->fresh())->get(route('cuenta'))->assertOk();
     }
 
     private function cuenta(string $usuario, string $tipo = 'coordinador'): Usuario

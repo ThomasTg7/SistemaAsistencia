@@ -24,7 +24,9 @@ panelFicha.addEventListener('change', (evento) => {
 });
 function ajustarBanco() {
     const otro = document.getElementById('campo-otro-banco');
-    if (otro) otro.hidden = formPersona.elements.banco.value !== 'Otro';
+    if (!otro) return;
+    otro.hidden = formPersona.elements.banco.value !== 'Otro';
+    otro.querySelector('input').required = !otro.hidden;
 }
 
 function abrirPersona(persona = null, ingresoCerrado = false) {
@@ -86,7 +88,7 @@ panelFicha.addEventListener('submit', async (evento) => {
         turnoHabitual || trasladarPersona ? 'PUT' : 'POST', Object.fromEntries(new FormData(formulario)));
     boton.disabled = false;
     if (!r.ok) {
-        formulario.querySelector('.error').textContent = textoError(r);
+        mostrarError(formulario.querySelector('.error'), textoError(r));
         const resolver = formulario.querySelector('[data-resolver]');
         if (resolver && r.datos.url_resolver) {
             resolver.href = r.datos.url_resolver;

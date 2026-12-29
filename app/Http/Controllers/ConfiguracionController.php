@@ -29,11 +29,11 @@ class ConfiguracionController extends Controller
     {
         $datos = $request->validate([
             'nombre' => 'required|string|max:80',
-            'logo' => 'nullable|image|mimes:png,jpg,jpeg,webp|max:2048|dimensions:max_width=3000,max_height=3000',
+            'logo' => 'bail|nullable|image|mimes:png,jpg,jpeg,webp|max:2048|dimensions:max_width=3000,max_height=3000',
             'duracion_sesion' => 'required|integer|in:240,480,720,1440',
             'recordarme' => 'sometimes|boolean',
             'restablecer_logo' => 'sometimes|boolean',
-        ]);
+        ], ['logo.*' => 'Usa una imagen PNG, JPG o WEBP de hasta 2 MB y 3000 × 3000 píxeles.']);
         $archivo = $request->file('logo');
         if ($archivo && ! $archivo->store('identidad', 'local')) {
             return back()->withErrors(['logo' => 'No se pudo guardar la imagen.'])->withInput();

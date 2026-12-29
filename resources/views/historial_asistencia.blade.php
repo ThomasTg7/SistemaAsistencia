@@ -117,7 +117,7 @@
 
     <div class="resumen">
         <h2>{{ $titulo }}</h2>
-        <p>{{ $totales['jornadas'] === 1 ? '1 jornada' : $totales['jornadas'].' jornadas' }}@if($totales['horas_extra'] > 0), {{ $totales['horas_extra'] === 1 ? '1 hora extra' : $totales['horas_extra'].' horas extra' }}@endif
+        <p>{{ $totales['jornadas'] === 1 ? '1 jornada' : $totales['jornadas'].' jornadas' }}@if($totales['horas_extra'] > 0), {{ $totales['horas_extra'].' con horas extra' }}@endif
             @if($totales['por_resolver'] > 0 && $valor('estado') !== 'por_resolver')<a class="alerta" href="{{ $con(['estado' => 'por_resolver'] + ($fechaElegida ? [] : ['desde' => $valor('desde'), 'hasta' => $valor('hasta')])) }}">{{ $totales['por_resolver'] }} con avisos</a>@endif</p>
     </div>
 
@@ -129,12 +129,13 @@
                 @php
                     $estado = $jornada->estado($ahora);
                     $persona = $jornada->trabajador->nombre_completo;
-                    $final = $jornada->horas_extra > 0 ? $jornada->extra_at : $jornada->salida_at;
+                    $final = $jornada->salida_at?->max($jornada->extra_at ?? $jornada->salida_at);
+                    $anulada = $estado === \App\Asistencia\EstadoJornada::Anulada;
                     $nota = match (true) {
-                        $estado->value === 'por_revisar' => 'Extra por revisar',
+                        $anulada => 'Anulada',
                         $estado->value === 'incompleta' => 'Sin salida registrada',
                         $estado->value === 'en_curso' => 'Trabajando ahora',
-                        $jornada->horas_extra > 0 => $jornada->horas_extra === 1 ? '1 hora extra' : $jornada->horas_extra.' horas extra',
+                        $jornada->horas_extra > 0 => 'Con horas extra',
                         default => '',
                     };
                     $corregidos = $jornada->correcciones->pluck('campo');
@@ -142,10 +143,10 @@
                 <details class="jornada">
                     <summary>
                         <span class="quien"><b>{{ $persona }}</b><span class="suave">@if($dia === null){{ ucfirst(str_replace('.', '', $jornada->fecha->locale('es')->isoFormat('ddd D/MM'))) }}, @endif{{ $jornada->turno->nombre }}</span></span>
-                        <span class="marcas"><b class="num">{{ $jornada->ingreso_at?->format('H:i') }}{{ $final ? ' a '.$final->format('H:i') : '' }}</b>@if($nota)<span class="{{ in_array($estado->value, ['incompleta', 'por_revisar']) ? 'alerta' : 'suave' }}">{{ $nota }}</span>@endif</span>
+                        <span class="marcas"><b class="num">{{ $jornada->ingreso_at?->format('H:i') }}{{ $final ? ' a '.$final->format('H:i') : '' }}</b>@if($nota)<span class="{{ $estado->value === 'incompleta' ? 'alerta' : 'suave' }}">{{ $nota }}</span>@endif</span>
                     </summary>
                     <div class="detalle">
-                        <div><x-franja-jornada :eje="$eje" :jornada="$jornada" :ahora="$ahora"/><x-horas :eje="$eje"/></div>
+                        @unless($anulada)<div><x-franja-jornada :eje="$eje" :jornada="$jornada" :ahora="$ahora"/><x-horas :eje="$eje"/></div>@endunless
                         <dl class="tiempos">
                             @foreach([['ingreso', 'Ingreso', $jornada->ingreso_at], ['salida', 'Salida', $jornada->salida_at], ['horas_extras', 'Extra', $jornada->extra_at]] as [$campo, $nombre, $hora])
                                 <div><dt>{{ $nombre }}</dt><dd><span class="num">{{ $hora?->format('H:i') ?? '–' }}</span>
@@ -158,7 +159,7 @@
                             @foreach($jornada->correcciones as $c)
                                 <p>{{ $nombresCampo[$c->campo] ?? $c->campo }}: {{ $c->valor_anterior?->format('d/m H:i') ?? 'sin hora' }} cambió a {{ $c->valor_nuevo?->format('d/m H:i') ?? 'sin hora' }}. Motivo: {{ $c->motivo }}. Por {{ $c->usuario }}.</p>
                             @endforeach
-                            @if($corregir || $anular)
+                            @if(($corregir || $anular) && ! $anulada)
                                 <div><button type="button" class="b claro" data-corregir="{{ json_encode([
                                     'id' => $jornada->id, 'persona' => $persona, 'dia' => $jornada->fecha->format('d/m/Y'),
                                     'ingreso' => $jornada->ingreso_at?->format('Y-m-d\TH:i') ?? '',

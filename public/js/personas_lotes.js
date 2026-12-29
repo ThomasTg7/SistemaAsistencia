@@ -103,7 +103,7 @@ formLote.addEventListener('submit', async (evento) => {
     revisarLote.disabled = false;
     if (!formLote.closest('dialog').open || revision !== revisionLote) return;
     if (!r.ok) {
-        errorLote.textContent = textoError(r);
+        mostrarError(errorLote, textoError(r));
         return;
     }
     const { accion, cantidad, cambios_futuros: cambios, conflictos, confirmacion } = r.datos;
@@ -153,6 +153,6 @@ confirmarLote.addEventListener('click', async () => {
     const r = await api(destino, 'POST', { confirmacion });
     revisarLote.disabled = false;
     if (r.ok) return recargarCon(r.datos.message);
-    errorLote.textContent = textoError(r);
+    mostrarError(errorLote, textoError(r));
     pintarConflictosLote(r.datos.conflictos);
 });

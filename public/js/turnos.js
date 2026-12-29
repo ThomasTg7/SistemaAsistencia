@@ -120,7 +120,7 @@ async function cargarBajaEmpresa(dialogo) {
     if (!dialogo.open || formBajaEmpresa.dataset.url !== url) return;
     if (!r.ok) {
         efecto.textContent = '';
-        formBajaEmpresa.querySelector('.error').textContent = textoError(r);
+        mostrarError(formBajaEmpresa.querySelector('.error'), textoError(r));
         return;
     }
     const { personas_activas, turnos_activos, cambios_futuros } = r.datos;
@@ -136,7 +136,7 @@ formBajaEmpresa?.addEventListener('submit', async (evento) => {
     const r = await api(formBajaEmpresa.dataset.url, 'POST', datos);
     if (r.ok) return recargarCon(r.datos.message);
     boton.disabled = false;
-    formBajaEmpresa.querySelector('.error').textContent = textoError(r);
+    mostrarError(formBajaEmpresa.querySelector('.error'), textoError(r));
     if (r.datos.url_resolver || 'cambios_futuros' in r.datos) await cargarBajaEmpresa(formBajaEmpresa.closest('dialog'));
 });
 
@@ -168,6 +168,6 @@ document.addEventListener('click', async (evento) => {
         boton.disabled = false;
         // Dentro de un diálogo el aviso general quedaría tapado.
         const error = boton.closest('dialog')?.querySelector('.error');
-        if (error) error.textContent = r.datos.message; else avisar(r.datos.message, 'error');
+        if (error) mostrarError(error, r.datos.message); else avisar(r.datos.message, 'error');
     }
 });

@@ -57,11 +57,11 @@ class CorregirJornadaTest extends TestCase
         $this->fail("Se esperaba rechazo: $mensaje");
     }
 
-    public function test_cambiar_la_extra_recalcula_y_deja_rastro_sin_tocar_marcas(): void
+    public function test_cambiar_la_extra_deja_rastro_sin_tocar_marcas(): void
     {
         $j = $this->corregir($this->jornadaCompleta(), '2026-12-21 17:05', '2026-12-22 00:58', '2026-12-22 02:55');
 
-        $this->assertSame(2, $j->fresh()->horas_extra);
+        $this->assertSame(1, $j->fresh()->horas_extra);
         $this->assertSame(3, Marca::count());
         $c = Correccion::sole();
         $this->assertSame(['horas_extras', '01:55', '02:55', 'Error de marcaje', 'admin'],
@@ -74,7 +74,6 @@ class CorregirJornadaTest extends TestCase
 
         $this->assertSame(0, $j->horas_extra);
         $this->assertNull($j->extra_at);
-        $this->assertFalse($j->por_revisar);
     }
 
     public function test_corregir_la_salida_automatica_la_deja_como_real(): void
@@ -84,14 +83,6 @@ class CorregirJornadaTest extends TestCase
         $j = $this->corregir($j, '2026-12-21 17:05', '2026-12-22 01:05', '2026-12-22 02:55');
 
         $this->assertFalse($j->salida_automatica);
-    }
-
-    public function test_por_revisar_se_quita_salvo_extra_de_cero_horas(): void
-    {
-        $this->marcar(TipoMarca::Ingreso, '2026-12-21 17:05');
-        $j = $this->marcar(TipoMarca::Extra, '2026-12-22 00:45');
-        $this->assertTrue($this->corregir($j, '2026-12-21 17:00', '2026-12-22 01:00', '2026-12-22 00:45')->por_revisar);
-        $this->assertFalse($this->corregir($j, '2026-12-21 17:00', '2026-12-22 01:00', '2026-12-22 02:55')->por_revisar);
     }
 
     public function test_rechaza_datos_incoherentes(): void

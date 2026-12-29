@@ -29,7 +29,7 @@
             </select>
         </label>
         <label hidden>Fecha del turno <input type="date" name="fecha" min="{{ \App\Asistencia\TurnoVigente::hoy() }}" disabled></label>
-        <label hidden>Fecha de reingreso <input type="date" name="fecha_ingreso" value="{{ \App\Asistencia\TurnoVigente::hoy() }}" disabled></label>
+        <label hidden>Fecha de reingreso <input type="date" name="fecha_ingreso" value="{{ \App\Asistencia\TurnoVigente::hoy() }}" min="{{ $ingresoDesde }}" max="{{ $ingresoHasta }}" disabled></label>
         <p class="error" role="alert"></p>
         <div id="vista-previa-lote" aria-live="polite"></div>
         <div class="guardar">

@@ -15,10 +15,13 @@ const campoRut = formRut.elements.rut;
 const alternar = document.querySelector('.abrir-rut');
 const reintentar = document.getElementById('reintentar-camara');
 const verificar = document.getElementById('verificar-marca');
+const cerrarResultado = document.getElementById('resultado-cerrar');
+const confirmarSalida = document.getElementById('confirmar-salida');
 const mandos = document.querySelector('.mandos');
 const escritorio = matchMedia('(min-width: 900px)');
 let usandoRut = false;
 let comprobando = false;
+let porConfirmar = null;      // Marca que el servidor pide confirmar antes de guardarla.
 
 // ---- Tipo de marca: queda fijo el último elegido ----
 function elegirTipo(nuevo) {
@@ -41,7 +44,8 @@ function conexion() {
     document.getElementById('sin-red').hidden = navigator.onLine;
     document.getElementById('marcar-rut').disabled = !navigator.onLine;
     verificar.disabled = comprobando || !navigator.onLine;
-    document.getElementById('resultado-cerrar').disabled = !verificar.hidden && verificar.disabled;
+    cerrarResultado.disabled = !verificar.hidden && verificar.disabled;
+    confirmarSalida.disabled = !navigator.onLine;
     if (!verificar.hidden && !comprobando) {
         document.getElementById('resultado-mensaje').textContent = navigator.onLine
             ? 'Comprueba la última marca antes de repetirla.'
@@ -70,7 +74,7 @@ function sonar(exito) {
 }
 
 // ---- Registro ----
-function mostrarResultado({ clase, titulo, persona = '', mensaje, fijo = false, sinCierre = false, sesionVencida = false }) {
+function mostrarResultado({ clase, titulo, persona = '', mensaje, fijo = false, sinCierre = false, sesionVencida = false, confirmar = false }) {
     clearTimeout(relojResultado);
     resultado.dataset.clase = clase;
     document.getElementById('resultado-titulo').textContent = titulo;
@@ -78,6 +82,8 @@ function mostrarResultado({ clase, titulo, persona = '', mensaje, fijo = false, 
     document.getElementById('resultado-mensaje').textContent = mensaje;
     acciones.hidden = !fijo || sinCierre;
     document.getElementById('resultado-sesion').hidden = !sesionVencida;
+    confirmarSalida.hidden = !confirmar;
+    cerrarResultado.textContent = confirmar ? 'Cancelar' : 'Entendido';
     resultado.hidden = false;
     mandos.inert = fijo;
     if (fijo) resultado.focus({ preventScroll: true });
@@ -101,7 +107,7 @@ function nuevaOperacion() {
     return Array.from(bytes, (b, i) => ([4, 6, 8, 10].includes(i) ? '-' : '') + b.toString(16).padStart(2, '0')).join('');
 }
 
-async function registrar(rut, origen) {
+async function registrar(rut, origen, confirmada = false) {
     if (ocupado || !navigator.onLine || (origen === 'qr' && usandoRut)) return;
     ocupado = true;
     mandos.inert = true;
@@ -109,12 +115,26 @@ async function registrar(rut, origen) {
     const espera = setTimeout(() => mostrarResultado({ clase: 'espera', titulo: 'Registrando…', mensaje: 'Espera la confirmación.', fijo: true, sinCierre: true }), 500);
     const operacion = nuevaOperacion();
     sessionStorage.setItem('pendiente', operacion);
-    const r = await api('/registro-asistencia', 'POST', { rut, tipo, origen, operacion });
+    const r = await api('/registro-asistencia', 'POST', { rut, tipo, origen, operacion, confirmada });
     clearTimeout(espera);
     if (!r.estado || r.estado >= 500 || (r.estado < 400 && !r.datos?.success)) return mostrarPendiente();
     sessionStorage.removeItem('pendiente');
+    if (r.estado === 422 && r.datos.confirmar) {
+        porConfirmar = [rut, origen];
+        verificar.hidden = true;
+        conexion();
+        return mostrarResultado({ clase: 'rechazo', titulo: 'Confirma la salida', persona: r.datos.persona, mensaje: r.datos.message, fijo: true, confirmar: true });
+    }
     resolver(r);
 }
+confirmarSalida.addEventListener('click', () => {
+    if (!porConfirmar || !navigator.onLine) return;
+    const marca = porConfirmar;
+    porConfirmar = null;
+    resultado.hidden = true;
+    ocupado = false;
+    registrar(...marca, true);
+});
 
 function resolver(r) {
     ultimoQrVisto = Date.now();
@@ -154,13 +174,15 @@ verificar.addEventListener('click', async () => {
     resolver(r);
 });
 if (sessionStorage.getItem('pendiente')) mostrarPendiente();
-document.getElementById('resultado-cerrar').addEventListener('click', () => {
+cerrarResultado.addEventListener('click', () => {
     if (comprobando || (!verificar.hidden && !navigator.onLine)) return;
     if (!verificar.hidden && !window.confirm('La marca sigue sin confirmar. ¿Ya revisaste el historial?')) return;
     sessionStorage.removeItem('pendiente');
     verificar.hidden = true;
     resultado.hidden = true;
     mandos.inert = false;
+    porConfirmar = null;
+    ultimoQrVisto = Date.now(); // La credencial puede seguir frente a la cámara.
     ocupado = false;
 });
 

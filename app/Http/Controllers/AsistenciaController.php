@@ -49,6 +49,7 @@ class AsistenciaController extends Controller
             'rut' => 'required|string|max:20',
             'tipo' => ['required', Rule::enum(TipoMarca::class)],
             'operacion' => 'nullable|uuid',
+            'confirmada' => 'sometimes|boolean',
             'origen' => ['required', Rule::in([OrigenMarca::Qr->value, OrigenMarca::Rut->value])],
         ]);
 
@@ -63,6 +64,7 @@ class AsistenciaController extends Controller
             OrigenMarca::from($datos['origen']),
             $request->user()->usuario,
             operacion: $operacion,
+            confirmarSalidaTemprana: ! $request->boolean('confirmada'),
         ));
 
         // Una petición simultánea pudo confirmar la marca durante el bloqueo del trabajador.
@@ -164,6 +166,7 @@ class AsistenciaController extends Controller
                 'success' => false,
                 'message' => $e->getMessage(),
                 'fuera_de_ventana' => $e->fueraDeVentana,
+                ...($e->porConfirmar === null ? [] : ['confirmar' => true, 'persona' => $e->porConfirmar]),
             ], 422);
         } catch (Throwable $e) {
             report($e);

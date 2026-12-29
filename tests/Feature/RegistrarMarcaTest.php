@@ -79,7 +79,7 @@ class RegistrarMarcaTest extends TestCase
 
     public function test_01_ingreso_antes_de_la_tolerancia(): void
     {
-        $e = $this->rechaza('Fuera de horario. Ingreso permitido de 16:30 a 01:30.', TipoMarca::Ingreso, '2026-12-21 16:29');
+        $e = $this->rechaza('Fuera de horario. Ingreso permitido de 16:30 a 01:00.', TipoMarca::Ingreso, '2026-12-21 16:29');
         $this->assertTrue($e->fueraDeVentana);
     }
 
@@ -103,10 +103,16 @@ class RegistrarMarcaTest extends TestCase
 
     public function test_04_ingreso_y_salida_en_la_tolerancia_final(): void
     {
-        $this->ingresar('2026-12-22 01:10');
+        $this->ingresar('2026-12-22 01:00');
         $r = $this->marcar(TipoMarca::Salida, '2026-12-22 01:20');
 
         $this->assertSame('2026-12-21', $r->jornada->fecha->toDateString());
+    }
+
+    public function test_04b_ingreso_con_el_turno_terminado(): void
+    {
+        $e = $this->rechaza('Fuera de horario. Ingreso permitido de 16:30 a 01:00.', TipoMarca::Ingreso, '2026-12-22 01:01');
+        $this->assertTrue($e->fueraDeVentana, 'El administrador puede registrarlo con motivo.');
     }
 
     public function test_05_salida_en_el_limite(): void
@@ -142,16 +148,15 @@ class RegistrarMarcaTest extends TestCase
 
     public function test_09_a_12_horas_extra(): void
     {
-        foreach (['01:55' => 1, '02:30' => 1, '02:55' => 2, '03:20' => 2] as $hora => $horas) {
+        foreach (['00:45', '01:30', '02:55', '03:20'] as $hora) {
             DB::table('jornadas')->delete();
             $this->ingresar();
             $this->salir();
             $r = $this->marcar(TipoMarca::Extra, "2026-12-22 $hora");
 
-            $this->assertSame($horas, $r->jornada->horas_extra, $hora);
+            $this->assertSame(1, $r->jornada->horas_extra, $hora);
             $this->assertFalse($r->salidaAutomatica);
-            $this->assertFalse($r->jornada->por_revisar);
-            $this->assertSame($horas === 1 ? 'Extra registrada: 1 hora.' : 'Extra registrada: 2 horas.', $r->mensaje);
+            $this->assertSame("Horas extra registradas a las $hora.", $r->mensaje);
         }
     }
 
@@ -167,12 +172,12 @@ class RegistrarMarcaTest extends TestCase
         $this->ingresar();
         $r = $this->marcar(TipoMarca::Extra, '2026-12-22 02:55');
 
-        $this->assertSame(2, $r->jornada->horas_extra);
+        $this->assertSame(1, $r->jornada->horas_extra);
         $this->assertTrue($r->salidaAutomatica);
         $this->assertTrue($r->jornada->salida_automatica);
         $this->assertSame('2026-12-22 01:00', $r->jornada->salida_at->format('Y-m-d H:i'));
         $this->assertSame('2026-12-21', $r->jornada->fecha->toDateString());
-        $this->assertSame('Extra registrada: 2 horas. Salida completada a las 01:00.', $r->mensaje);
+        $this->assertSame('Horas extra registradas a las 02:55. Salida completada a las 01:00.', $r->mensaje);
         $this->assertSame(
             [['ingreso', 'qr'], ['salida', 'automatica'], ['horas_extras', 'qr']],
             $r->jornada->marcas()->orderBy('id')->get()->map(fn (Marca $m) => [$m->tipo->value, $m->origen->value])->all()
@@ -181,11 +186,11 @@ class RegistrarMarcaTest extends TestCase
 
     public function test_14b_la_salida_automatica_nunca_es_anterior_al_ingreso(): void
     {
-        $this->ingresar('2026-12-22 01:10');
+        $this->marcar(TipoMarca::Ingreso, '2026-12-22 01:10', fecha: '2026-12-21', motivo: 'Llegó tarde');
         $r = $this->marcar(TipoMarca::Extra, '2026-12-22 02:55');
 
         $this->assertSame('01:10', $r->jornada->salida_at->format('H:i'));
-        $this->assertSame(2, $r->jornada->horas_extra);
+        $this->assertSame(1, $r->jornada->horas_extra);
     }
 
     public function test_15_extra_sin_ingreso(): void
@@ -193,21 +198,14 @@ class RegistrarMarcaTest extends TestCase
         $this->rechaza('Falta marcar ingreso.', TipoMarca::Extra, '2026-12-22 02:55');
     }
 
-    public function test_16_extra_prematura_se_reemplaza(): void
+    public function test_16_una_sola_extra_por_jornada(): void
     {
         $this->ingresar();
-        $primera = $this->marcar(TipoMarca::Extra, '2026-12-22 00:45');
-        $this->assertSame(0, $primera->jornada->horas_extra);
-        $this->assertTrue($primera->jornada->por_revisar);
-        $this->assertStringContainsString('Queda por revisar.', $primera->mensaje);
-
-        $segunda = $this->marcar(TipoMarca::Extra, '2026-12-22 02:55');
-        $this->assertSame(2, $segunda->jornada->horas_extra);
-        $this->assertFalse($segunda->jornada->por_revisar);
-        $this->rechaza('Ya marcó horas extra a las 02:55.', TipoMarca::Extra, '2026-12-22 03:00');
+        $this->marcar(TipoMarca::Extra, '2026-12-22 00:45');
+        $this->rechaza('Ya marcó horas extra a las 00:45.', TipoMarca::Extra, '2026-12-22 02:55');
     }
 
-    public function test_16b_salida_real_reemplaza_la_automatica_tras_extra_equivocada(): void
+    public function test_16b_salida_real_reemplaza_la_automatica(): void
     {
         $this->ingresar();
         $this->marcar(TipoMarca::Extra, '2026-12-22 00:45');
@@ -215,16 +213,15 @@ class RegistrarMarcaTest extends TestCase
 
         $this->assertSame('00:50', $r->jornada->salida_at->format('H:i'));
         $this->assertFalse($r->jornada->salida_automatica);
-        $this->assertSame(0, $r->jornada->horas_extra);
-        $this->assertTrue($r->jornada->por_revisar);
+        $this->assertSame(1, $r->jornada->horas_extra);
     }
 
-    public function test_16c_salida_automatica_con_extra_valida_no_se_reemplaza(): void
+    public function test_16c_la_salida_real_se_marca_una_sola_vez(): void
     {
-        $this->noche->update(['tolerancia_min' => 120]);
         $this->ingresar();
-        $this->marcar(TipoMarca::Extra, '2026-12-22 02:00');
-        $this->rechaza('Ya marcó salida a las 01:00.', TipoMarca::Salida, '2026-12-22 02:05');
+        $this->marcar(TipoMarca::Extra, '2026-12-22 01:10');
+        $this->marcar(TipoMarca::Salida, '2026-12-22 01:12');
+        $this->rechaza('Ya marcó salida a las 01:12.', TipoMarca::Salida, '2026-12-22 01:15');
     }
 
     public function test_17_la_noche_siguiente_es_otra_jornada(): void
@@ -269,7 +266,7 @@ class RegistrarMarcaTest extends TestCase
 
     public function test_trabajador_no_encontrado(): void
     {
-        $this->rechaza('Trabajador no encontrado.', TipoMarca::Ingreso, '2026-12-21 17:00', '99999999-9');
+        $this->rechaza('Trabajador no encontrado.', TipoMarca::Ingreso, '2026-12-21 17:00', '11111111-1');
     }
 
     public function test_empresa_desactivada(): void
@@ -282,6 +279,12 @@ class RegistrarMarcaTest extends TestCase
     {
         $this->ana->update(['turno_id' => null]);
         $this->rechaza('Trabajador sin turno asignado.', TipoMarca::Ingreso, '2026-12-21 17:00');
+    }
+
+    public function test_antes_de_la_fecha_de_ingreso_la_informa(): void
+    {
+        $this->crearTrabajador($this->noche, '11111111-1', fechaIngreso: '2027-01-05');
+        $this->rechaza('Su fecha de ingreso es 05/01/2027.', TipoMarca::Ingreso, '2026-12-21 17:00', '11111111-1');
     }
 
     public function test_cambio_puntual_manda_solo_en_su_fecha(): void

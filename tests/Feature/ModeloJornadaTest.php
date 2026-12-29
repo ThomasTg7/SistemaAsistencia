@@ -33,10 +33,9 @@ class ModeloJornadaTest extends TestCase
         return $jornada->fresh();
     }
 
-    public function test_turno_nuevo_trae_tolerancia_y_margen_por_defecto(): void
+    public function test_turno_nuevo_trae_tolerancia_por_defecto(): void
     {
         $this->assertSame(30, $this->noche->tolerancia_min);
-        $this->assertSame(10, $this->noche->margen_extra_min);
         $this->assertTrue($this->noche->activo);
     }
 
@@ -93,9 +92,6 @@ class ModeloJornadaTest extends TestCase
 
         $jornada->salida_at = $this->hora('2026-12-22 00:58');
         $this->assertSame(EstadoJornada::Completa, $jornada->estado($this->hora('2026-12-22 01:00')));
-
-        $jornada->por_revisar = true;
-        $this->assertSame(EstadoJornada::PorRevisar, $jornada->estado($this->hora('2026-12-22 01:00')));
     }
 
     public function test_jornada_vacia(): void

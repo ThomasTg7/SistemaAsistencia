@@ -147,4 +147,19 @@ class LotesPersonasTest extends TestCase
         $this->assertSame(0, $ana->cambiosTurno()->count());
         $this->assertDatabaseHas('actividad', ['accion' => 'personas.trasladar', 'empresa_id' => $destino->empresa_id]);
     }
+
+    public function test_el_lote_rechaza_el_turno_habitual_y_fechas_de_reingreso_lejanas(): void
+    {
+        $dia = $this->crearTurnoDia($this->crearEmpresa());
+        $ana = $this->crearTrabajador($dia);
+        $this->actingAs($this->crearUsuario());
+        $this->travelTo($this->hora('2026-12-22 10:00'));
+        $base = ['seleccion' => 'marcados', 'ids' => [$ana->id]];
+
+        $this->postJson(route('trabajadores.lotes.vista'), ['accion' => 'turno_fecha', 'turno_id' => $dia->id, 'fecha' => '2026-12-23'] + $base)
+            ->assertOk()->assertJsonPath('confirmacion', null)
+            ->assertJsonPath('conflictos.0.mensaje', 'Ese ya es su turno habitual.');
+        $this->postJson(route('trabajadores.lotes.vista'), ['accion' => 'reactivar', 'fecha_ingreso' => '2062-12-29'] + $base)
+            ->assertUnprocessable()->assertJsonValidationErrorFor('fecha_ingreso');
+    }
 }

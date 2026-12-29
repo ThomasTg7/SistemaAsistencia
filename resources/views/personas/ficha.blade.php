@@ -74,13 +74,13 @@
             </details>
         @endif
 
-        @if($usuario->can('personas.turnos') && $persona->activo && $persona->empresa->is_active && $turnos->isNotEmpty())
+        @if($usuario->can('personas.turnos') && $persona->activo && $persona->empresa->is_active && $turnos->contains(fn ($turno) => $turno->id !== $persona->turno_id))
             <details class="franja-boton">
                 <summary class="b claro" style="width:100%">Cambiar turno solo por un día</summary>
                 <form class="campos" data-cambio-turno="{{ route('trabajadores.cambios.store', $persona) }}">
                     <div class="dos">
                         <label>Día <input type="date" name="fecha" required min="{{ \App\Asistencia\TurnoVigente::hoy() }}"></label>
-                        <label>Turno <select name="turno_id" required>@foreach($turnos as $turno)<option value="{{ $turno->id }}">{{ $turno->nombre }}</option>@endforeach</select></label>
+                        <label>Turno <select name="turno_id" required>@foreach($turnos->where('id', '!=', $persona->turno_id) as $turno)<option value="{{ $turno->id }}">{{ $turno->nombre }}</option>@endforeach</select></label>
                     </div>
                     <p class="error" role="alert"></p>
                     <button type="submit" class="b">Guardar cambio</button>
@@ -133,7 +133,7 @@
                         @endif
                     @else
                         <p>La persona recuperará el acceso al marcaje con su mismo RUT y comenzará un nuevo período de actividad.</p>
-                        <label>Fecha de reingreso <input type="date" name="fecha_ingreso" required value="{{ max(\App\Asistencia\TurnoVigente::hoy(), $persona->periodosActividad->last()->fecha_retiro->toDateString()) }}" min="{{ $persona->periodosActividad->last()->fecha_retiro->toDateString() }}"></label>
+                        <label>Fecha de reingreso <input type="date" name="fecha_ingreso" required value="{{ max(\App\Asistencia\TurnoVigente::hoy(), $persona->periodosActividad->last()->fecha_retiro->toDateString()) }}" min="{{ $persona->periodosActividad->last()->fecha_retiro->toDateString() }}" max="{{ \App\Personas\ReglasPersona::limitesIngreso()[1] }}"></label>
                     @endif
                     <p class="error" role="alert"></p>
                     <button type="submit" class="b {{ $persona->activo ? 'peligro' : '' }}">{{ $persona->activo ? 'Confirmar baja' : 'Confirmar reactivación' }}</button>
@@ -147,7 +147,7 @@
             @forelse($jornadas as $jornada)
                 <div class="dia-ficha">
                     <div class="t"><span>{{ ucfirst($jornada->fecha->locale('es')->isoFormat('dddd D')) }}</span>
-                        <span class="{{ $jornada->salida_at || $jornada->estado($ahora)->value === 'en_curso' ? 'suave' : 'alerta' }}">{{ $jornada->ingreso_at->format('H:i') }}{{ $jornada->salida_at ? ' a '.($jornada->horas_extra > 0 ? $jornada->extra_at : $jornada->salida_at)->format('H:i') : ($jornada->estado($ahora)->value === 'en_curso' ? ', trabajando' : ', falta la salida') }}</span></div>
+                        <span class="{{ $jornada->salida_at || $jornada->estado($ahora)->value === 'en_curso' ? 'suave' : 'alerta' }}">{{ $jornada->ingreso_at->format('H:i') }}{{ $jornada->salida_at ? ' a '.$jornada->salida_at->max($jornada->extra_at ?? $jornada->salida_at)->format('H:i') : ($jornada->estado($ahora)->value === 'en_curso' ? ', trabajando' : ', falta la salida') }}</span></div>
                     <x-franja-jornada :eje="$eje" :jornada="$jornada" :ahora="$ahora"/>
                 </div>
             @empty

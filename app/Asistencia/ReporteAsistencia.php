@@ -15,21 +15,23 @@ use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 /** Fuente única de datos para historial, Excel y correo diario. */
 final class ReporteAsistencia
 {
-    /** Filtro que reúne las jornadas incompletas y las que están por revisar. */
+    /** Filtro de los avisos: jornadas cerradas sin salida. */
     public const POR_RESOLVER = 'por_resolver';
 
     private const SIN_REGISTRO = 'S/R';
 
     /**
      * Jornadas con al menos una hora, de la más reciente a la más antigua.
+     * Las anuladas, que no tienen ninguna, solo aparecen al pedir ese estado.
      *
      * @param  array{empresa_id?: ?int, turno_id?: ?int, rut?: ?string, desde?: ?string, hasta?: ?string, estado?: ?string}  $filtros
      */
     public function consulta(array $filtros): Builder
     {
+        $anuladas = ($filtros['estado'] ?? null) === EstadoJornada::Anulada->value;
         $consulta = Jornada::query()
             ->with(['trabajador', 'empresa', 'turno'])
-            ->where(fn (Builder $q) => $q->whereNotNull('ingreso_at')->orWhereNotNull('salida_at')->orWhereNotNull('extra_at'))
+            ->when($anuladas, fn (Builder $q) => $q->whereNull(['ingreso_at', 'salida_at', 'extra_at']), fn (Builder $q) => $q->where(fn (Builder $q) => $q->whereNotNull('ingreso_at')->orWhereNotNull('salida_at')->orWhereNotNull('extra_at')))
             ->when($filtros['empresa_id'] ?? null, fn (Builder $q, $id) => $q->where('empresa_id', $id))
             ->when($filtros['turno_id'] ?? null, fn (Builder $q, $id) => $q->where('turno_id', $id))
             ->when($filtros['desde'] ?? null, fn (Builder $q, $fecha) => $q->where('fecha', '>=', $fecha))
@@ -140,14 +142,12 @@ final class ReporteAsistencia
     /** Mismas reglas que Jornada::estado(), expresadas en SQL. */
     private function filtrarEstado(Builder $consulta, ?EstadoJornada $estado): Builder
     {
-        if ($estado === null) {
+        if ($estado === null || $estado === EstadoJornada::Anulada) {
             return $consulta;
         }
-        $consulta->where('por_revisar', $estado === EstadoJornada::PorRevisar);
         $ahora = CarbonImmutable::now('UTC')->startOfMinute()->toDateTimeString();
 
         return match ($estado) {
-            EstadoJornada::PorRevisar => $consulta,
             EstadoJornada::Completa => $consulta->whereNotNull('salida_at'),
             EstadoJornada::EnCurso => $consulta->whereNull('salida_at')->where('cierra_at', '>=', $ahora),
             EstadoJornada::Incompleta => $consulta->whereNull('salida_at')->where('cierra_at', '<', $ahora),

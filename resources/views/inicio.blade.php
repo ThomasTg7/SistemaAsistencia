@@ -82,8 +82,8 @@
             <ul>
                 @foreach($pendientes as $jornada)
                     @php($dia = $jornada->fecha->toDateString())
-                    <li><a class="{{ $jornada->por_revisar ? 'revisar' : '' }}" href="{{ route('historial.index', ['rut' => $jornada->trabajador->rut, 'desde' => $dia, 'hasta' => $dia]) }}">
-                        <b>{{ $jornada->trabajador->nombre_completo }}</b><span>{{ $jornada->por_revisar ? 'Marcó extra antes de tiempo' : 'Sin salida registrada' }}, {{ $jornada->fecha->locale('es')->isoFormat('dddd D') }}</span><x-icono nombre="despues"/></a></li>
+                    <li><a href="{{ route('historial.index', ['rut' => $jornada->trabajador->rut, 'desde' => $dia, 'hasta' => $dia]) }}">
+                        <b>{{ $jornada->trabajador->nombre_completo }}</b><span>Sin salida registrada, {{ $jornada->fecha->locale('es')->isoFormat('dddd D') }}</span><x-icono nombre="despues"/></a></li>
                 @endforeach
             </ul>
             @if($totalPendientes > $pendientes->count())<p><a href="{{ route('historial.index', ['estado' => 'por_resolver']) }}">Ver los {{ $totalPendientes }} avisos</a></p>@endif

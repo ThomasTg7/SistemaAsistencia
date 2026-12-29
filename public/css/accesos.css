@@ -7,6 +7,8 @@
 .accesos-pagina .tope { padding-inline: 0; margin-bottom: .5rem; overflow-wrap: anywhere; }
 .accesos-pagina .b { white-space: normal; text-align: center; }
 .accesos-hoja { margin-block: 1rem; max-width: 48rem; gap: 1rem; }
+.accesos-hoja section > h2 { margin-bottom: .75rem; }
+.accesos-pagina > .enlace { margin-bottom: .75rem; }
 .accesos-form, .accesos-cuadricula { display: grid; gap: 1rem; }
 .accesos-cuadricula { align-items: start; }
 .accesos-panel {

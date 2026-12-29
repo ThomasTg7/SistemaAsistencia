@@ -14,7 +14,6 @@ final class VentanaTurno
         string $salida,
         ?string $extrasHasta,
         int $toleranciaMin,
-        int $margenExtraMin,
         string $fecha,
     ): HorarioJornada {
         $inicio = CarbonImmutable::parse($fecha, self::ZONA)->setTimeFromTimeString($entrada);
@@ -25,7 +24,6 @@ final class VentanaTurno
             $fin,
             $extrasHasta === null ? null : self::siguiente($fin, $extrasHasta),
             $toleranciaMin,
-            $margenExtraMin,
         );
     }
 
@@ -33,7 +31,7 @@ final class VentanaTurno
     public static function validar(string $entrada, string $salida, ?string $extrasHasta, int $toleranciaMin): array
     {
         // Fecha sin cambio de hora, para medir siempre días de 24 horas.
-        $h = self::paraFecha($entrada, $salida, $extrasHasta, $toleranciaMin, 0, '2026-01-15');
+        $h = self::paraFecha($entrada, $salida, $extrasHasta, $toleranciaMin, '2026-01-15');
 
         if ($h->inicio->format('H:i') === $h->fin->format('H:i')) {
             return ['La entrada y la salida no pueden ser iguales.'];
