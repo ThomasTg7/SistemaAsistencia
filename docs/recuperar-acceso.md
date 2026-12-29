@@ -8,9 +8,9 @@ Si la persona ingresó con la clave temporal y cerró la sesión antes de cambia
 
 ## Recuperación por correo
 
-Cuando el servicio de correo esté habilitado y comprobado en la etapa 8B, cada cuenta podrá verificar su dirección desde **Mi cuenta**. Si cambia la dirección, el canal confirmado anterior seguirá en uso hasta que confirme el nuevo. El enlace de **Olvidé mi contraseña** permite elegir una contraseña y cierra las sesiones anteriores.
+Cuando el servicio de correo esté conectado y comprobado, cada cuenta podrá verificar su dirección desde **Mi cuenta**. Si cambia la dirección, el canal confirmado anterior seguirá en uso hasta que confirme el nuevo. El enlace de **Olvidé mi contraseña** permite elegir una contraseña y cierra las sesiones anteriores.
 
-En la etapa 3 este recorrido se ensaya con el transporte `array`, `APP_ENV=testing` y `auth.recuperacion_correo` habilitada desde la prueba. En la instalación, `AUTH_RECUPERACION_CORREO` queda desactivada hasta 8B.
+Para habilitarla, seguir [Correo y tareas programadas](despliegue-etapa-1.md#correo-y-tareas-programadas) y usar `AUTH_RECUPERACION_CORREO=true`. Mientras siga en `false`, la opción no aparece.
 
 ## Acceso técnico excepcional
 

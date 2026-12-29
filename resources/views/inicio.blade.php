@@ -19,6 +19,12 @@
         @can('turnos.ver')<a href="{{ route('configuracion.turnos.index') }}"><x-icono nombre="turnos"/>Turnos<x-icono nombre="despues"/></a>@endcan
         <a href="{{ route('cuenta') }}"><x-icono nombre="cuenta"/>Mi cuenta<x-icono nombre="despues"/></a>
     </nav>
+    @if($avisoCorreo)
+        <section class="guia-inicial" role="status">
+            <div><strong>Problema con el envío diario.</strong> {{ $avisoCorreo }}</div>
+            <a class="enlace" href="{{ route('ajustes.correo') }}">Revisar</a>
+        </section>
+    @endif
     @if(auth()->user()->can('administrar') && !$ajustes->guia_completada)
         <section class="guia-inicial">
             <div><h2>Preparar la aplicación</h2><p>Revisa los turnos, agrega personas y comprueba tu primera copia.</p></div>

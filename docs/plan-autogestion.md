@@ -1,6 +1,6 @@
 # Plan de implementación de la autogestión de SistemaAsistencia
 
-**Estado** · Código implementado hasta la entrega 8A en la rama local `feature/autogestion-sistema-asistencia`, con base en `47a7db7`. Se indican las comprobaciones pendientes, incluidas las pruebas en dispositivos. Ver [informe y resultados](informe-final-implementacion.md) y [pruebas móviles de 8A](revision-8a.md). No iniciar 8B ni 9.
+**Estado** · Código integrado en `main` hasta la entrega 8A, más el envío diario de asistencia de 8B. Publicado en cPanelHost con HTTPS, correo y cron configurados. Falta comprobar la réplica externa y la restauración de respaldos, y probar en dispositivos físicos. Para actualizar, seguir la [guía de despliegue](despliegue-etapa-1.md). Ver también el [informe del 26 de diciembre](informe-final-implementacion.md) y las [pruebas móviles de 8A](revision-8a.md). No iniciar 9.
 
 ## Resultado esperado
 
@@ -30,7 +30,7 @@ La instalación incluye configurar HTTPS, correo, almacenamiento privado externo
 | [x] 7 | Preparar temporadas y operar en terreno. Credenciales y lotes probados por software, cámara e impresión física en 8 | 6 |
 | [ ] 8 | Revisar actividad, limpiar y probar antes de subir. Implementado, pendientes las pruebas en equipos reales | 7 |
 | [x] 8A | Corregir el marcaje móvil, filtros y presentación de accesos. Verificación local en navegador | 8 |
-| [ ] 8B | Al subir a cPanelHost, implementar reportes automáticos, conectar correo y verificar la entrega | 8A |
+| [ ] 8B | Al subir a cPanelHost, conectar correo y verificar la entrega. Publicado con correo y cron configurados, pendientes la réplica externa y el ensayo de restauración | 8A |
 
 ## 0 · Línea base y protección de datos
 
@@ -186,6 +186,8 @@ La reserva de funciones globales es una decisión propuesta para evitar que un r
 
 ### 8B.1 · Implementar los reportes con envío inicialmente desactivado
 
+> **Implementado con un alcance más simple.** Hay un único envío diario, con destino y hora configurables, que incluye solo las jornadas nuevas o corregidas. No se hicieron las programaciones semanal y mensual. Lo que sigue es el plan original y se conserva como referencia.
+
 - Revisar [planificador](../routes/console.php), [comando de envío](../app/Console/Commands/SendScheduledReport.php), [configuración de correo](../config/mail.php) y [ScheduledReportConfig](../app/Models/ScheduledReportConfig.php). Actualmente se solicita el Excel completo a las 06:00 de Santiago si el planificador está funcionando. La tabla de configuración solo tiene ID y fechas.
 - Sustituir la tarea fija por una única comprobación de envíos pendientes. Ampliar la tabla con frecuencia, hora local, destinatarios y activación. Permitir una programación diaria y una mensual independientes, y una semanal opcional. Cada una se puede pausar sin afectar las demás. Solo Administración puede cambiar estas opciones en Más → Reportes automáticos.
 - Empezar con todos los envíos desactivados. Quitar el destinatario predeterminado del código. En actualizaciones, proponer como borrador únicamente el destino configurado explícitamente en `REPORTE_DESTINO`, sin heredar direcciones de ejemplo. Mostrar el cambio del histórico completo al período elegido y pedir confirmación. No ejecutar el comando antiguo de la guía de despliegue contra datos reales.
@@ -195,7 +197,7 @@ La reserva de funciones globales es una decisión propuesta para evitar que un r
 
 ### 8B.2 · Conectar el alojamiento una sola vez
 
-1. Crear una casilla emisora del dominio, por ejemplo `asistencia@tuempresa.cl`. Usar los datos exactos de conexión segura indicados en cPanel. Configurar en el entorno privado del servidor `MAIL_MAILER=smtp`, `MAIL_HOST`, `MAIL_PORT`, `MAIL_SCHEME`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM_ADDRESS` y `MAIL_FROM_NAME`. Revisar `MAIL_URL` y la caché de configuración. Mantener credenciales fuera del repositorio, la interfaz y los registros.
+1. Crear una casilla emisora del dominio, por ejemplo `asistencia@tuempresa.cl`. Usar los datos exactos de conexión segura indicados en cPanel. Configurar en el entorno privado del servidor `MAIL_MAILER=smtp`, `MAIL_HOST`, `MAIL_PORT`, `MAIL_SCHEME`, `MAIL_USERNAME`, `MAIL_PASSWORD` y `MAIL_FROM_ADDRESS`. El nombre del remitente es siempre AGROPLUS RM. Revisar `MAIL_URL` y la caché de configuración. Mantener credenciales fuera del repositorio, la interfaz y los registros.
 2. Verificar dominio y URL HTTPS para enlaces. Probar primero un mensaje sin datos personales a una casilla autorizada. Confirmar recepción, remitente y carpeta de spam. Verificar recuperación de contraseña, correo de administración y aviso de fallo de respaldo por separado. Poder pausar los reportes sin desactivar la recuperación de cuentas.
 3. Comprobar si ya existe una tarea cron. Usar una sola entrada para [el planificador de Laravel](https://laravel.com/docs/12.x/scheduling), idealmente cada minuto si el proveedor lo permite, con rutas absolutas al PHP correcto y al archivo `artisan`, seguido de `schedule:run`. Si el intervalo permitido es mayor, comprobar tareas vencidas desde la última ejecución. No llamar directamente al comando de correo desde cron. Verificar que los respaldos también se ejecutan.
 4. Ofrecer «Enviar prueba» con un Excel ficticio. Confirmar la recepción y abrir el archivo. Solo después de revisar destinatarios, contenido y frecuencias, activar las programaciones elegidas. Mostrar último resultado, próxima ejecución y alertas visibles en la aplicación aunque falle el correo.

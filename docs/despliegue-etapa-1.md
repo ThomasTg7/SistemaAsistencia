@@ -1,6 +1,6 @@
 # Guía de instalación y actualización
 
-Esta guía sustituye la de la primera versión. La publicación y la conexión de servicios de cPanelHost siguen pendientes. No hay que activar envíos para probar el marcaje o generar Excel.
+Esta guía sustituye la de la primera versión. La aplicación está publicada en cPanelHost con HTTPS, correo y cron configurados. En ese servidor, las actualizaciones se publican desde `main` con el script `~/publicar-asistencia`. En una instalación nueva, el envío diario de asistencia comienza pausado.
 
 ## Instalación vacía
 
@@ -16,11 +16,24 @@ Seguir el [README](../README.md). Usar una base nueva, un usuario de base propio
 6. Comprobar credenciales impresas anteriores y nuevas. El PNG se genera en la ruta autenticada. No copiar `public/qrcodes` al despliegue. El archivo `public/.htaccess` deniega ese directorio con Apache y mod_rewrite si se autorizan las reglas locales. En otros servidores aplicar la protección equivalente. Comprobar que la URL directa devuelve 403 o 404. Retirar las copias públicas del despliegue tras hacer inventario y comprobar compatibilidad. El historial Git anterior puede contener imágenes.
 7. Acordar una primera restauración con la [guía de respaldos](respaldos.md). Configurar una réplica externa privada y comprobar desde un monitor independiente `php artisan respaldos:estado --verificar-archivos`. Un resultado distinto de cero exige revisar el aviso. La pantalla de respaldos ayuda a diagnosticar fallos aunque no haya correo.
 
-## Pendiente para la subida · 8B
+## Correo y tareas programadas
 
-Verificar en la cuenta contratada las cuotas, el almacenamiento, el cron y las versiones de PHP. La tarea antigua de las 06:00 sigue en el código y se restringió a producción. **Mantener el planificador de producción detenido hasta sustituir esa tarea y revisar sus destinatarios en 8B**. No ejecutar el comando de envío heredado con datos reales. Las copias pueden iniciarse manualmente cuando se configure su clave.
+La tarea antigua de las 06:00 ya no existe. El planificador ejecuta dos tareas: el respaldo diario a las 03:00 de Santiago y, solo con `APP_ENV=production`, la revisión del correo de asistencia cada minuto. Ese correo se envía a la hora elegida y comienza pausado.
 
-Durante 8B, probar primero SMTP con un mensaje sin datos personales y luego la recuperación de acceso y las alertas. Configurar una sola entrada de cron para el planificador de Laravel y confirmar una ejecución completa, incluidos los respaldos. Comprobar la recepción de informes ficticios y la ausencia de duplicados antes de habilitar envíos reales. Seguir el [plan de 8B](plan-autogestion.md#8b--última-entrega-al-subir-a-cpanelhost).
+1. Verificar en la cuenta contratada las cuotas, el almacenamiento, el intervalo de cron y la versión de PHP de consola.
+2. Crear la casilla emisora y completar en el `.env` del servidor `MAIL_MAILER=smtp`, `MAIL_SCHEME`, `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD` y `MAIL_FROM_ADDRESS`. Para el puerto 465 usar `MAIL_SCHEME=smtps`; para el 587, `MAIL_SCHEME=smtp`. La aplicación no lee `MAIL_ENCRYPTION`. Confirmar `APP_ENV=production` y `APP_DEBUG=false`. Después ejecutar `php artisan config:cache`.
+3. En Historial, elegir filtros sin jornadas y usar **Enviar prueba**: manda un mensaje sin datos personales. Confirmar la recepción y revisar la carpeta de spam.
+4. Con el correo comprobado, usar `AUTH_RECUPERACION_CORREO=true`, repetir `php artisan config:cache` y probar la recuperación de acceso.
+5. Crear una sola entrada de cron, cada minuto, con las rutas absolutas del servidor:
+
+   ```sh
+   * * * * * /ruta/a/php /ruta/a/la/aplicacion/artisan schedule:run >> /dev/null 2>&1
+   ```
+
+   Comprobar las tareas con `php artisan schedule:list` y al día siguiente la copia programada en **Más → Respaldos**.
+6. En **Más → Correo de asistencia**, elegir destino y hora, y activar el envío. El primer correo incluye todo lo pendiente hasta el día anterior. Revisar el resultado del primer día completo.
+
+Si no se puede conectar con el servidor de correo o este rechaza el mensaje de forma temporal, la aplicación hace tres intentos separados por 15 minutos y luego uno por hora. Un rechazo definitivo exige revisar la dirección y guardar la configuración. Si la conexión se corta durante la entrega, el envío queda sin confirmar y se detiene para no duplicarlo. En todos los casos Administración ve un aviso en Inicio.
 
 ## Responsables y reversión
 

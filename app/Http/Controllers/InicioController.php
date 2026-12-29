@@ -6,6 +6,7 @@ use App\Asistencia\EjeTurnos;
 use App\Asistencia\TableroTurnos;
 use App\Asistencia\VentanaTurno;
 use App\Models\Jornada;
+use App\Models\ScheduledReportConfig;
 use Carbon\CarbonImmutable;
 use Illuminate\View\View;
 
@@ -22,6 +23,7 @@ class InicioController extends Controller
 
         return view('inicio', [
             'ahora' => $ahora,
+            'avisoCorreo' => auth()->user()->can('administrar') ? ScheduledReportConfig::actual()->aviso($ahora) : null,
             'tablero' => $tablero,
             'eje' => EjeTurnos::para(($tablero?->turnos ?? collect())->flatMap(fn (object $f) => [
                 EjeTurnos::hora($f->fecha, $f->horario->inicio),

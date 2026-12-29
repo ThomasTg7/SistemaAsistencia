@@ -7,7 +7,7 @@ Aplicación de asistencia para un contratista con varias empresas. Usa la hora d
 Si ya hay datos, sigue la [guía de actualización](docs/despliegue-etapa-1.md). Los pasos siguientes corresponden a una **instalación vacía**.
 
 1. Instala PHP compatible con `composer.lock`, Composer y las extensiones necesarias para la base, GD, XML, mbstring y ZIP. Ejecuta `composer install` y `composer check-platform-reqs`. Los scripts y estilos de asistencia se sirven desde `public`.
-2. En un directorio nuevo, crea el archivo privado `.env` a partir de `.env.example`. Configura `APP_URL`, una base vacía MySQL o MariaDB, el almacenamiento, `SESSION_DRIVER=file` y `MAIL_MAILER=array`. Mantén `AUTH_RECUPERACION_CORREO=false`. En local usa `APP_ENV=local`. Revisa las variables heredadas y la caché de configuración antes de usar Artisan.
+2. En un directorio nuevo, crea el archivo privado `.env` a partir de `.env.example`. Configura `APP_URL`, una base vacía MySQL o MariaDB, el almacenamiento, `SESSION_DRIVER=file` y `MAIL_MAILER=array`. Mantén `AUTH_RECUPERACION_CORREO=false` hasta conectar el correo con la [guía de despliegue](docs/despliegue-etapa-1.md#correo-y-tareas-programadas). En local usa `APP_ENV=local`. Revisa las variables heredadas y la caché de configuración antes de usar Artisan.
 3. Genera `APP_KEY` una sola vez con `php artisan key:generate`. Confirma el destino de base y ejecuta `php artisan migrate`. Se crean los roles Administración y Coordinador. La aplicación real se instala sin datos de demostración.
 4. En una terminal privada ejecuta `php artisan usuario:crear responsable "Nombre de la persona" --rol=admin`. Escribe la contraseña cuando se solicite. Cada integrante del equipo debe tener una cuenta individual.
 5. Sirve solo `public/` y da acceso de escritura a `storage/` y `bootstrap/cache/`. Usa HTTPS para probar la cámara. Inicia sesión y abre **Inicio → Ver pasos**. Si ocultas la guía, puedes retomarla en **Más → Ayuda**.
@@ -20,6 +20,7 @@ Para una demostración independiente en local se puede usar `.env.local.example`
 - **Coordinador** abre Marcar desde Inicio y elige ingreso, salida o extra. Si la cámara falla, puede escribir el RUT. Ante **Sin confirmar**, consulta el resultado antes de repetir. No se guardan marcas sin conexión.
 - **Personas** permite importar un Excel, revisar conflictos, completar reingresos por separado e imprimir credenciales. Revisa cuántas personas están seleccionadas antes de confirmar un lote. Las jornadas sin salida generan un aviso al dar de baja. Los traslados requieren cerrarlas.
 - **Historial** permite filtrar por fechas, mes, año y temporada, descargar Excel y revisar correcciones según el permiso. Empezar otra temporada conserva los registros anteriores. Una empresa renombrada también se muestra con el nombre actualizado en las consultas históricas.
+- **Correo de asistencia** envía cada día un ZIP con un Excel de las jornadas nuevas o corregidas. Comienza pausado. Si el servidor de correo no responde, la aplicación reintenta sola y avisa en Inicio a Administración. Si un envío queda sin confirmar, revisa la bandeja de destino e indica si llegó, para evitar duplicados.
 - **Más → Actividad** permite investigar cambios. **Más → Respaldos** muestra el resultado de las copias y permite crearlas o descargarlas. Consulta la [guía de respaldos](docs/respaldos.md) para configurar una réplica y ensayar la restauración.
 
 ## Reiniciar la operación
@@ -60,6 +61,6 @@ La suite vuelve a crear tablas de prueba. Para repetirla en MariaDB, utiliza un 
 | Se perdió la contraseña | Usar otra cuenta de Administración y [recuperar el acceso](docs/recuperar-acceso.md). |
 | No se puede marcar | Comprobar conexión, sesión, persona activa, período vigente, empresa y turno. |
 | Respaldo vencido | Ver el último intento y revisar con soporte el planificador, la clave, el destino y el espacio disponible. |
-| No llegan informes | Los envíos reales y la recuperación por correo quedan para la etapa 8B. Mientras tanto, usar Historial → Exportar Excel. |
+| No llega el correo diario | Leer el aviso de Inicio y abrir **Más → Correo de asistencia**. Si no hay aviso, comprobar que el cron ejecute `php artisan schedule:run` cada minuto. Mientras tanto, usar Historial → Exportar Excel. |
 
 Consulta el [plan](docs/plan-autogestion.md), el [registro de progreso](docs/progreso-implementacion.md) y el [informe de implementación](docs/informe-final-implementacion.md).

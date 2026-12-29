@@ -40,9 +40,7 @@
                 <p><strong>{{ $pendientes }}</strong> jornadas pendientes, incluidos los turnos abiertos.</p>
                 <p>Último envío aceptado por el servidor<br><strong>{{ $config->ultimo_envio ? $config->ultimo_envio->format('d/m/Y H:i').' · '.$config->cantidad.' jornadas' : 'Sin envíos' }}</strong></p>
                 @if($config->error)
-                    <p class="error" role="alert">{{ $config->error }}
-                        {{ $config->reintentar_at ? 'Próximo intento desde las '.$config->reintentar_at->format('H:i').'.' : 'Guarda la configuración para reintentar.' }}
-                    </p>
+                    <p class="error" role="alert">{{ $config->mensajeError() }}</p>
                 @endif
                 <h2>Qué recibe el destinatario</h2>
                 <p>Un ZIP sin contraseña con un Excel de las jornadas nuevas o corregidas de todas las empresas hasta ayer, incluidas las incompletas y anuladas. Si sigue abierto un turno nocturno, el envío espera al cierre.</p>

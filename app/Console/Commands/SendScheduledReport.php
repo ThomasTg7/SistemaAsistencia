@@ -12,6 +12,7 @@ use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Mail;
 use Symfony\Component\Mailer\Exception\UnexpectedResponseException;
+use Symfony\Component\Mailer\Transport\Smtp\SmtpTransport;
 use Throwable;
 
 class SendScheduledReport extends Command
@@ -59,7 +60,18 @@ class SendScheduledReport extends Command
 
                 return self::FAILURE;
             }
-            // Persistir antes de contactar con SMTP. Una interrupción exige revisar el envío.
+            // Conectar no entrega nada: si falla aquí, se puede reintentar sin riesgo de duplicar.
+            try {
+                $transporte = Mail::mailer()->getSymfonyTransport();
+                if ($transporte instanceof SmtpTransport) {
+                    $transporte->start();
+                }
+            } catch (Throwable) {
+                $config->fallar('No se pudo conectar con el servidor de correo.', $ahora);
+
+                return self::FAILURE;
+            }
+            // Persistir antes de entregar el mensaje. Una interrupción desde aquí exige revisar el envío.
             $config->en_proceso = ['inicio' => $ahora->toIso8601String(), 'versiones' => $filas->pluck('reporte_pendiente')->all()];
             $config->save();
             try {
@@ -69,11 +81,7 @@ class SendScheduledReport extends Command
                 }
             } catch (UnexpectedResponseException $e) {
                 if ($e->getCode() >= 400 && $e->getCode() < 600) {
-                    $config->en_proceso = null;
-                    $config->intentos++;
-                    $config->error = 'El servidor rechazó el envío. Revisa la dirección y el servicio de correo.';
-                    $config->reintentar_at = $e->getCode() < 500 && $config->intentos < 3 ? $ahora->addMinutes(15) : null;
-                    $config->save();
+                    $config->fallar('El servidor rechazó el envío. Revisa la dirección y el servicio de correo.', $ahora, $e->getCode() < 500);
                 }
 
                 return self::FAILURE;

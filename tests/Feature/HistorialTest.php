@@ -150,13 +150,19 @@ class HistorialTest extends TestCase
         $this->assertSame($antes, DB::table('marcas')->count());
     }
 
+    /** Los archivos adjuntos, sin el logotipo incrustado en el diseño. */
+    private function adjuntos(\Symfony\Component\Mime\Email $mensaje): array
+    {
+        return array_values(array_filter($mensaje->getAttachments(), fn ($parte) => $parte->getDisposition() === 'attachment'));
+    }
+
     public function test_correo_diario_lleva_el_excel_y_borra_el_temporal(): void
     {
         $this->activarCorreo();
         $enviados = [];
         // El adjunto se lee al enviar, antes de que el comando borre el temporal.
         Event::listen(function (MessageSending $e) use (&$enviados) {
-            $enviados[] = [$e->message->getTo()[0]->getAddress(), $e->message->getAttachments()[0]->getBody()];
+            $enviados[] = [$e->message->getTo()[0]->getAddress(), $this->adjuntos($e->message)[0]->getBody()];
         });
         $this->artisan('app:send-scheduled-report')->assertSuccessful();
 
@@ -271,6 +277,88 @@ class HistorialTest extends TestCase
         $this->assertNull($this->jornada->fresh()->reporte_pendiente);
     }
 
+    public function test_correo_se_recupera_solo_cuando_vuelve_el_servidor(): void
+    {
+        $this->activarCorreo();
+        $enviados = 0;
+        Event::listen(function (MessageSending $e) use (&$enviados) {
+            $enviados++;
+        });
+        // Puerto local recién liberado: la conexión se rechaza de verdad.
+        $servidor = stream_socket_server('tcp://127.0.0.1:0');
+        $puerto = (int) substr(strrchr(stream_socket_get_name($servidor, false), ':'), 1);
+        fclose($servidor);
+        $anterior = config('mail.default');
+        config(['mail.default' => 'smtp', 'mail.mailers.smtp' => [
+            'transport' => 'smtp', 'scheme' => 'smtp', 'host' => '127.0.0.1', 'port' => $puerto, 'timeout' => 5,
+        ]]);
+
+        // Tres intentos cada 15 minutos y después uno por hora.
+        foreach (['12:00' => '12:15', '12:15' => '12:30', '12:30' => '13:30', '13:30' => '14:30'] as $hora => $siguiente) {
+            CarbonImmutable::setTestNow($this->hora("2026-12-23 $hora"));
+            $this->artisan('app:send-scheduled-report')->assertFailed();
+            $config = ScheduledReportConfig::actual();
+            $this->assertNull($config->en_proceso);
+            $this->assertStringContainsString('No se pudo conectar', $config->error);
+            $this->assertSame($siguiente, $config->reintentar_at->format('H:i'));
+        }
+        $this->assertNotNull($this->jornada->fresh()->reporte_pendiente);
+
+        config(['mail.default' => $anterior]);
+        CarbonImmutable::setTestNow($this->hora('2026-12-23 14:29'));
+        $this->artisan('app:send-scheduled-report')->assertSuccessful();
+        $this->assertSame(0, $enviados);
+        CarbonImmutable::setTestNow($this->hora('2026-12-23 14:30'));
+        $this->artisan('app:send-scheduled-report')->assertSuccessful();
+        $config = ScheduledReportConfig::actual();
+        $this->assertSame([1, null, 0], [$enviados, $config->error, $config->intentos]);
+        $this->assertNull($this->jornada->fresh()->reporte_pendiente);
+    }
+
+    public function test_correo_sigue_reintentando_un_rechazo_temporal_pero_no_uno_definitivo(): void
+    {
+        $this->activarCorreo();
+        $codigo = 451;
+        Event::listen(function (MessageSending $e) use (&$codigo) {
+            throw new \Symfony\Component\Mailer\Exception\UnexpectedResponseException('Rechazo', $codigo);
+        });
+        foreach (['12:00' => '12:15', '12:15' => '12:30', '12:30' => '13:30'] as $hora => $siguiente) {
+            CarbonImmutable::setTestNow($this->hora("2026-12-23 $hora"));
+            $this->artisan('app:send-scheduled-report')->assertFailed();
+            $this->assertSame($siguiente, ScheduledReportConfig::actual()->reintentar_at?->format('H:i'));
+        }
+        $codigo = 550;
+        CarbonImmutable::setTestNow($this->hora('2026-12-23 13:30'));
+        $this->artisan('app:send-scheduled-report')->assertFailed();
+        $this->assertNull(ScheduledReportConfig::actual()->reintentar_at);
+    }
+
+    public function test_inicio_avisa_a_administracion_si_el_envio_diario_tiene_un_problema(): void
+    {
+        $this->activarCorreo();
+        $aviso = 'Problema con el envío diario';
+        $this->get('/inicio')->assertOk()->assertDontSee($aviso);
+
+        ScheduledReportConfig::actual()->forceFill([
+            'error' => 'No se pudo conectar.', 'reintentar_at' => $this->hora('2026-12-23 12:15'),
+        ])->save();
+        $this->get('/inicio')->assertSee($aviso)->assertSee('No se pudo conectar.')
+            ->assertSee('Próximo intento desde las 12:15.')->assertSee(route('ajustes.correo'));
+
+        // Un envío recién iniciado es normal; uno que lleva 15 minutos quedó sin confirmar.
+        $config = ScheduledReportConfig::actual();
+        $config->limpiarError();
+        $config->en_proceso = ['inicio' => $this->hora('2026-12-23 11:45')->toIso8601String(), 'versiones' => []];
+        $config->save();
+        $this->get('/inicio')->assertSee($aviso)->assertSee('quedó sin confirmar');
+        CarbonImmutable::setTestNow($this->hora('2026-12-23 11:55'));
+        $this->get('/inicio')->assertDontSee($aviso);
+
+        CarbonImmutable::setTestNow($this->hora('2026-12-23 12:30'));
+        $this->actingAs($this->crearUsuario('coordinador'));
+        $this->get('/inicio')->assertOk()->assertDontSee($aviso);
+    }
+
     public function test_envio_manual_va_al_correo_escrito_aplica_filtros_y_no_consume_pendientes(): void
     {
         $this->get('/historial-asistencia')->assertSee('Correo de destino')->assertSee('No, solo por esta vez');
@@ -287,7 +375,7 @@ class HistorialTest extends TestCase
         $this->post($url, $datos)->assertSessionHasErrors('correo');
         $this->assertCount(1, $mensajes);
         $this->assertSame('destino@example.com', $mensajes[0]->getTo()[0]->getAddress());
-        $this->assertStringEndsWith('.xlsx', $mensajes[0]->getAttachments()[0]->getFilename());
+        $this->assertStringEndsWith('.xlsx', $this->adjuntos($mensajes[0])[0]->getFilename());
         $this->assertNotNull($this->jornada->fresh()->reporte_pendiente);
         $this->assertNull(ScheduledReportConfig::actual()->ultimo_dia);
         $this->get('/historial-asistencia?desde=2026-12-22')->assertSee('Enviar prueba');
@@ -295,7 +383,7 @@ class HistorialTest extends TestCase
             'cantidad' => 0, 'operacion' => (string) \Illuminate\Support\Str::uuid(),
         ] + $datos)->assertSessionHas('estado', 'Correo de prueba enviado a destino@example.com.');
         $this->assertCount(2, $mensajes);
-        $this->assertSame([], $mensajes[1]->getAttachments());
+        $this->assertSame([], $this->adjuntos($mensajes[1]));
         $this->actingAs($this->crearUsuario('coordinador'));
         $this->post($url, $datos)->assertForbidden();
     }

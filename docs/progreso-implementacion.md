@@ -39,3 +39,7 @@ Núcleo de roles en daa5354 y gestión en 32e2884. La integración incluye nuevo
 ## 8A · Revisión del 26 de diciembre
 
 El marcaje móvil separa QR y RUT, conserva la última confirmación propia y permite consultar faltantes con el teclado abierto. Se simplificaron los filtros y la presentación de Usuarios, Roles, Ayuda y Configuración. Pasaron 201 pruebas y 1.278 aserciones por motor. Ver [evidencia y comprobaciones pendientes](revision-8a.md). La etapa 8B no se inició.
+
+## 8B · Envío diario (29 de diciembre)
+
+El envío diario ya no se detiene si falla la conexión SMTP: reintenta solo y Administración ve un aviso en Inicio. Se ajustó una prueba de importación que MariaDB rechazaba por usar dos empresas que solo cambiaban en una tilde. Los cinco correos comparten un diseño nuevo con el nombre AGROPLUS RM. El servidor ya funciona con HTTPS, SMTP y cron. Quedan pendientes la réplica externa de respaldos, el ensayo de restauración y las pruebas en dispositivos físicos.

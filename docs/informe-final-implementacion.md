@@ -1,5 +1,7 @@
 # Informe de autogestión · 26 de diciembre de 2026
 
+> Refleja el estado de ese día. Después se integró la rama en `main` y se publicó en cPanelHost y se implementó el envío diario de asistencia. Para actualizar, seguir la [guía de despliegue](despliegue-etapa-1.md).
+
 ## Alcance
 
 Rama local `feature/autogestion-sistema-asistencia`, base `47a7db7`. Se integró el código de las entregas 0 a 8 con tres agentes de apoyo para accesos, respaldos y personas. La versión queda para revisión local. Faltan las pruebas físicas y de experiencia de uso de las entregas 5 y 8. Las entregas 8B y 9 siguen sin iniciar. No se han publicado cambios, conectado el hosting, cambiado el entorno del cliente ni enviado correos reales.

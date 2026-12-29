@@ -124,7 +124,8 @@ class ImportarPersonasTest extends TestCase
 
     public function test_no_elige_una_empresa_ambigua_sin_confirmar_el_nombre(): void
     {
-        $this->crearTurnoDia($this->crearEmpresa('Príze'));
+        // Se diferencia por un signo: MariaDB ya impide dos empresas que solo cambian en tildes.
+        $this->crearTurnoDia($this->crearEmpresa('Pri-ze'));
         $this->subir($this->archivo([
             self::ENCABEZADOS,
             ['PRIZE', 'dia', 'Ana', 'Pérez', '123456785', '01/12/2026'],

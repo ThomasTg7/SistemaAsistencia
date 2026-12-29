@@ -84,6 +84,34 @@ class ScheduledReportConfig extends Model
         });
     }
 
+    /** El mensaje no se entregó. Si es temporal, hay tres intentos separados por 15 minutos y luego uno por hora. */
+    public function fallar(string $error, CarbonImmutable $ahora, bool $temporal = true): void
+    {
+        $this->en_proceso = null;
+        $this->intentos++;
+        $this->error = $error;
+        $this->reintentar_at = $temporal ? $ahora->addMinutes($this->intentos < 3 ? 15 : 60) : null;
+        $this->save();
+    }
+
+    public function mensajeError(): ?string
+    {
+        return $this->error ? $this->error.($this->reintentar_at
+            ? ' Próximo intento desde las '.$this->reintentar_at->format('H:i').'.'
+            : ' Guarda la configuración para reintentar.') : null;
+    }
+
+    /** Problema del envío diario que Administración debe conocer, o null si todo va bien. */
+    public function aviso(CarbonImmutable $ahora): ?string
+    {
+        // El envío toma el bloqueo por 15 minutos; pasado ese tiempo ya no sigue en curso.
+        if ($this->en_proceso && CarbonImmutable::parse($this->en_proceso['inicio']) <= $ahora->subMinutes(15)) {
+            return 'El último envío quedó sin confirmar. Revisa la bandeja de destino e indica si llegó.';
+        }
+
+        return $this->mensajeError();
+    }
+
     public function limpiarError(): void
     {
         $this->error = null;
