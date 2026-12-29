@@ -46,9 +46,10 @@ class CorreoController extends Controller
             return $cuenta;
         }, attempts: 3);
 
-        $url = URL::temporarySignedRoute('correo.confirmar', now()->addHour(), ['cuenta' => $cuenta->usuario, 'token' => $token]);
+        $vence = now()->addHour();
+        $url = URL::temporarySignedRoute('correo.confirmar', $vence, ['cuenta' => $cuenta->usuario, 'token' => $token]);
         try {
-            Notification::route('mail', $email)->notify(new ConfirmarCorreo($url));
+            Notification::route('mail', $email)->notify(new ConfirmarCorreo($url, $vence));
         } catch (TransportExceptionInterface) {
             logger()->warning('No se pudo enviar un enlace de confirmación de correo.');
 

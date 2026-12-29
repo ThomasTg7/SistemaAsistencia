@@ -6,6 +6,8 @@ use App\Asistencia\EjeTurnos;
 use App\Asistencia\EstadoJornada;
 use App\Asistencia\ReporteAsistencia;
 use App\Asistencia\VentanaTurno;
+use App\Mail\HistorialMail;
+use App\Mail\PruebaMail;
 use App\Models\Empresa;
 use App\Models\Jornada;
 use App\Models\ScheduledReportConfig;
@@ -14,7 +16,6 @@ use App\Support\Actividad;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Mail\Message;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -130,28 +131,10 @@ class HistorialController extends Controller
             return back()->withErrors(['correo' => 'Esta solicitud ya se procesó. Revisa la bandeja de destino.']);
         }
 
-        $fecha = CarbonImmutable::now(VentanaTurno::ZONA)->format('Y-m-d_H-i');
-        $texto = $cantidad
-            ? "El Excel adjunto contiene {$cantidad} jornadas seleccionadas en Historial. Horas de Santiago de Chile."
-            : 'Este es un correo de prueba de Asistencia. No hay jornadas para los filtros seleccionados. No se adjuntan datos personales.';
         try {
-            $envio = Mail::raw($texto, function (Message $mensaje) use ($destino, $filtros, $cantidad, $fecha) {
-                $mensaje->to($destino)->subject($cantidad ? "Historial de asistencia · {$fecha}" : 'Prueba de correo de asistencia');
-                if ($cantidad) {
-                    $libro = $this->reporte->excel($filtros, incluirAusentes: false);
-                    $archivo = fopen('php://memory', 'w+b');
-                    try {
-                        (new Xlsx($libro))->save($archivo);
-                        rewind($archivo);
-                        $mensaje->attachData(stream_get_contents($archivo), "Asistencia_{$fecha}.xlsx", [
-                            'mime' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-                        ]);
-                    } finally {
-                        fclose($archivo);
-                        $libro->disconnectWorksheets();
-                    }
-                }
-            });
+            $envio = Mail::to($destino)->send($cantidad
+                ? new HistorialMail($this->contenidoExcel($filtros), CarbonImmutable::now(VentanaTurno::ZONA), $cantidad)
+                : new PruebaMail);
         } catch (\Throwable) {
             $envio = null;
         }
@@ -168,6 +151,21 @@ class HistorialController extends Controller
         }
 
         return back()->with('estado', $estado);
+    }
+
+    private function contenidoExcel(array $filtros): string
+    {
+        $libro = $this->reporte->excel($filtros, incluirAusentes: false);
+        $archivo = fopen('php://memory', 'w+b');
+        try {
+            (new Xlsx($libro))->save($archivo);
+            rewind($archivo);
+
+            return stream_get_contents($archivo);
+        } finally {
+            fclose($archivo);
+            $libro->disconnectWorksheets();
+        }
     }
 
     /** @return array<string, mixed> Solo los filtros con valor. */

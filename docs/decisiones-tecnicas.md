@@ -2,7 +2,9 @@
 
 - El esquema y las pruebas se comprueban en SQLite y en una instancia de MariaDB creada expresamente para el ensayo. Así se conserva la información local existente. No se usa el servidor del cliente.
 - Los permisos operativos son delegables por rol. La gestión global y el control de cuentas quedan reservados a Administración. Cada usuario limitado tiene un alcance explícito de empresas.
-- Hasta la subida se usa correo simulado. Se comprobará la entrega física y el cron en 8B. El respaldo local tendrá siete copias diarias por defecto.
+- En desarrollo se usa correo simulado; el servidor usa SMTP y cron reales. El respaldo local tendrá siete copias diarias por defecto.
+- El envío diario abre la conexión SMTP antes de marcarse en proceso. Un fallo al conectar no pudo entregar nada y se reintenta solo. Un corte posterior es incierto y espera la revisión de una persona para no duplicar el correo.
+- Los cinco correos comparten `resources/views/emails/marco.blade.php` y llevan versión en texto. El logotipo va incrustado para que se vea sin descargar imágenes. El nombre del remitente y del diseño es siempre AGROPLUS RM; no depende de Configuración ni del `.env`.
 
 ## Decisiones aplicadas hasta la entrega 8
 

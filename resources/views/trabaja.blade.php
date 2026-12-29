@@ -5,7 +5,7 @@
   <meta charset="UTF-8" />
   <meta name="csrf-token" content="{{ csrf_token() }}">
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>AGROPLUS R.M – Trabaja con nosotros</title>
+  <title>AGROPLUS RM – Trabaja con nosotros</title>
 
   <!-- FAVICONS -->
   <link rel="icon" type="image/png" sizes="32x32" href="{{ asset('img/logo.png') }}">
@@ -36,10 +36,10 @@
         <a href="{{ url('/') }}" class="flex items-center gap-4">
           <img
             src="{{ asset('img/logo.png') }}"
-            alt="AGROPLUS R.M"
+            alt="AGROPLUS RM"
             class="h-14 w-14 rounded-xl object-contain shrink-0"
           />
-          <span class="font-semibold tracking-tight text-white">AGROPLUS R.M</span>
+          <span class="font-semibold tracking-tight text-white">AGROPLUS RM</span>
         </a>
       </div>
     </div>
@@ -107,7 +107,7 @@
       <div>
         <h1 class="text-4xl md:text-5xl font-semibold tracking-tight" style="color:var(--brand-ink)">Trabaja con nosotros</h1>
         <p class="mt-4 leading-relaxed brand-text">
-          En <strong>AGROPLUS R.M</strong> buscamos personas responsables y con ganas de aprender. Ofrecemos transporte por puntos clave, alimentación según turno e implementos de seguridad. ¡Súmate y crece con nosotros!
+          En <strong>AGROPLUS RM</strong> buscamos personas responsables y con ganas de aprender. Ofrecemos transporte por puntos clave, alimentación según turno e implementos de seguridad. ¡Súmate y crece con nosotros!
         </p>
         <div class="mt-6 flex flex-wrap items-center gap-3 text-sm">
           <span class="inline-flex items-center rounded-full px-3 py-1 chip">Transporte incluido</span>
@@ -401,7 +401,7 @@
   <!-- Footer -->
   <footer class="mt-24 border-t" style="border-color: rgba(15,110,28,.25)">
     <div class="mx-auto max-w-6xl px-4 py-8 text-sm brand-text flex items-center justify-between">
-      <span>© <span id="year"></span> AGROPLUS R.M</span>
+      <span>© <span id="year"></span> AGROPLUS RM</span>
       <span class="opacity-75">RSE · Privacidad</span>
     </div>
   </footer>
